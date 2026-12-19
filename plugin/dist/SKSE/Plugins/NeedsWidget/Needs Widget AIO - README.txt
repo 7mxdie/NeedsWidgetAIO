@@ -61,8 +61,11 @@ New in 3.1:
   - Each icon can have its own colours (its section on the Icons page).
   - Each icon can fade while its value stays the same, and comes back when it moves.
   - One icon per disease can keep each disease in the order you caught it, so its
-    icon stays put, and each disease has its own picture.
+    icon stays put, and each disease has its own picture, picked in Disease's section.
   - Your own pictures from the custom folder (above).
+  - A picture for each stage, picked in the icon's section: Injury can show a different
+    picture for Bruised, Cut, Concussed, Pierced and Broken Bones, Skooma for High,
+    Addicted and Overdose, and so on.
   - The second row or column can start from its own end, so one lot of icons can sit
     on the left of the screen and the other on the right.
 

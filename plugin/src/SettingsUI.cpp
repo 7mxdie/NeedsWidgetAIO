@@ -1751,6 +1751,58 @@ namespace SettingsUI
 					ImGui::PopID();
 				}
 			}
+			// 3.1 (Tom: "icons for every separate thing that would need one"): a picture per stage, named
+			// by what the stage is in the mod in use (Bruised, Pierced, Broken Bones; High, Addicted ...).
+			// Stages sharing a name share a picture. Shows on the widget as the stage changes.
+			if (!Needs::ShowsDisease(a_id)) {
+				changed |= a_rows.Toggle("A picture for each stage",
+					"Each stage can show its own picture, e.g. a different one for each injury.\n"
+					"Stages you leave alone show this icon's Picture.", &icon.pictureEachStage, d.pictureEachStage);
+				if (icon.pictureEachStage) {
+					static constexpr const char* HELP =
+						"The picture this icon shows while it's at this stage. Named as the mod in use names it.\n"
+						"It changes on screen as you pick.";
+					const auto names = Needs::StageNames(a_id);
+					const auto own = icon.art.empty() ? Needs::DefaultArt(a_id) : icon.art;
+					std::vector<std::string> seen;
+					for (std::size_t k = 0; k < names.size(); ++k) {
+						const std::string name = names[k] && *names[k] ? names[k] : std::format("Stage {}", k + 1);
+						if (std::ranges::find(seen, name) != seen.end()) {
+							continue;
+						}
+						seen.push_back(name);
+						const auto now = icon.stageArt[k].empty() ? own : icon.stageArt[k];
+						const bool differs = icon.stageArt[k] != d.stageArt[k];
+						const auto title = std::format("Picture for {}", name);
+						if (!a_rows.Line(std::format("{} stage picture icon art {}", title, HELP), differs)) {
+							continue;
+						}
+						const auto set = [&](const std::string& a_art) {
+							for (std::size_t m = k; m < names.size(); ++m) {
+								const std::string other = names[m] && *names[m] ? names[m] : std::format("Stage {}", m + 1);
+								if (other == name) {
+									icon.stageArt[m] = a_art;
+								}
+							}
+							changed = true;
+						};
+						ImGui::PushID(static_cast<int>(k) + 7000);
+						FamilyUI::RowBegin(0);
+						const bool hovered = FamilyUI::RowName(title.c_str(), false, differs ? "Changed. Default: this icon's Picture" : nullptr);
+						ImGui::TableNextColumn();
+						ImGui::SetNextItemWidth(-FLT_MIN);
+						if (std::string picked; PictureCombo(own, now, picked)) {
+							set(picked == own ? std::string() : picked);
+						}
+						if (FamilyUI::RowReset(differs)) {
+							set(d.stageArt[k]);
+						}
+						HelpTip(hovered, title.c_str(), HELP);
+						FamilyUI::RowEnd();
+						ImGui::PopID();
+					}
+				}
+			}
 			changed |= a_rows.Pick("Show", "Outdoors and indoors go by the cell you're in.", &icon.where, d.where, { "Anywhere", "Only outdoors", "Only indoors" });
 			if (Settings::GetGeneral().arrangement != Settings::Arrangement::kFree) {
 				changed |= a_rows.Pick("Line up in", "The second row or column is placed on the General page, Layout.", &icon.group, d.group,

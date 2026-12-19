@@ -50,6 +50,11 @@ namespace Settings
 		bool  fadeStill{ false };
 		float fadeTo{ 30.0f };
 		float fadeAfter{ 10.0f };
+		// 3.1 (Tom: "icons for every separate thing that would need one"): a picture for each stage,
+		// which the stage names say what is (Bruised, Pierced, Broken Bones; High, Addicted ...).
+		// bPictureEachStage; sStage0Picture-sStage5Picture, empty = this icon's own Picture.
+		bool                       pictureEachStage{ false };
+		std::array<std::string, 6> stageArt{};
 
 		bool operator==(const Icon&) const = default;
 	};

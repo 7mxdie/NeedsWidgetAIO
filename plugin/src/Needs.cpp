@@ -2867,8 +2867,21 @@ namespace Needs
 				return art;
 			}
 		}
-		auto own = a_id < kCount ? Settings::Get(a_id).art : std::string();
-		return own.empty() ? DefaultArt(a_id) : own;
+		if (a_id >= kCount) {
+			return {};
+		}
+		const auto icon = Settings::Get(a_id);
+		// 3.1: a picture for each stage, the one the icon is at now.
+		if (icon.pictureEachStage) {
+			const auto r = Last(a_id);
+			if (r.available) {
+				const auto& art = icon.stageArt[static_cast<std::size_t>(std::clamp(r.stage, 0, 5))];
+				if (!art.empty()) {
+					return art;
+				}
+			}
+		}
+		return icon.art.empty() ? DefaultArt(a_id) : icon.art;
 	}
 
 	std::string WhyHidden(Id a_id)

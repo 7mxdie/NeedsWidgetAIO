@@ -164,6 +164,19 @@ namespace Settings
 			i.fadeStill = ReadBool(a_file, section, L"bFadeStill", a_fallback.fadeStill);
 			i.fadeTo = std::clamp(ReadFloat(a_file, section, L"fFadeTo", a_fallback.fadeTo), 0.0f, 100.0f);
 			i.fadeAfter = std::clamp(ReadFloat(a_file, section, L"fFadeAfter", a_fallback.fadeAfter), 1.0f, 600.0f);
+			i.pictureEachStage = ReadBool(a_file, section, L"bPictureEachStage", a_fallback.pictureEachStage);
+			for (std::size_t k = 0; k < i.stageArt.size(); ++k) {
+				i.stageArt[k] = a_fallback.stageArt[k];
+				if (const auto s = ReadString(a_file, section, std::format(L"sStage{}Picture", k).c_str()); !s.empty()) {
+					i.stageArt[k].clear();
+					for (const auto c : s) {
+						i.stageArt[k] += static_cast<char>(c < 128 ? c : '_');
+					}
+					if (i.stageArt[k] == "-") {
+						i.stageArt[k].clear();  // written for the icon's own over a default that names another
+					}
+				}
+			}
 			i.art = a_fallback.art;
 			if (const auto s = ReadString(a_file, section, L"sArt"); !s.empty()) {
 				i.art.clear();
@@ -624,6 +637,10 @@ namespace Settings
 			Write(a_file, section, L"bFadeStill", a_i.fadeStill ? L"1" : L"0");
 			Write(a_file, section, L"fFadeTo", Number(a_i.fadeTo));
 			Write(a_file, section, L"fFadeAfter", Number(a_i.fadeAfter));
+			Write(a_file, section, L"bPictureEachStage", a_i.pictureEachStage ? L"1" : L"0");
+			for (std::size_t k = 0; k < a_i.stageArt.size(); ++k) {
+				Write(a_file, section, std::format(L"sStage{}Picture", k).c_str(), a_i.stageArt[k].empty() ? std::wstring(L"-") : Wide(a_i.stageArt[k]));
+			}
 		}
 
 		std::string Utf8(const std::wstring& a_text)
