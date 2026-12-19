@@ -401,6 +401,7 @@ namespace Settings
 			g.stagePips = ReadBool(a_file, L"General", L"bStagePips", a_fallback.stagePips);
 			g.trend = ReadBool(a_file, L"General", L"bTrendArrow", a_fallback.trend);
 			g.line2X = std::clamp(ReadFloat(a_file, L"General", L"fLine2PosX", a_fallback.line2X), 0.0f, 100.0f);
+			g.line2FromFarEnd = std::clamp(static_cast<int>(ReadFloat(a_file, L"General", L"iLine2FromFarEnd", static_cast<float>(a_fallback.line2FromFarEnd))), -1, 1);
 			g.line2Y = std::clamp(ReadFloat(a_file, L"General", L"fLine2PosY", a_fallback.line2Y), 0.0f, 100.0f);
 			// TEST5 and earlier kept these under [Style] in the defaults file; a
 			// reskin written then still works.
@@ -589,6 +590,7 @@ namespace Settings
 			Write(a_file, L"General", L"bDiseasesInOrderCaught", a_g.diseaseOrderCaught ? L"1" : L"0");
 			Write(a_file, L"General", L"bTrendArrow", a_g.trend ? L"1" : L"0");
 			Write(a_file, L"General", L"fLine2PosX", Number(a_g.line2X));
+			Write(a_file, L"General", L"iLine2FromFarEnd", std::to_wstring(a_g.line2FromFarEnd));
 			Write(a_file, L"General", L"fLine2PosY", Number(a_g.line2Y));
 			for (std::size_t k = 0; k < a_g.customColors.size(); ++k) {
 				Write(a_file, L"General", std::format(L"sStage{}Color", k).c_str(), Hex(a_g.customColors[k]));
@@ -1111,6 +1113,24 @@ namespace Settings
 			return picked->colors;
 		}
 		return StageColors(a_general.colors == ColorScheme::kStyle ? ColorScheme::kBoneToRed : a_general.colors);
+	}
+
+	bool Line2FromFarEnd(const General& a_general)
+	{
+		if (a_general.line2FromFarEnd >= 0) {
+			return a_general.line2FromFarEnd == 1;
+		}
+		// Automatic: the first row's end, as up to 3.0 (a second row set up then doesn't move), unless
+		// that runs it straight off the edge it starts by: with the defaults, the first row's right end
+		// growing left and the second row at x 4 grew left off the screen. Then it grows inwards.
+		const float at = a_general.arrangement == Arrangement::kColumn ? a_general.line2Y : a_general.line2X;
+		if (a_general.fromFarEnd && at < 15.0f) {
+			return false;
+		}
+		if (!a_general.fromFarEnd && at > 85.0f) {
+			return true;
+		}
+		return a_general.fromFarEnd;
 	}
 
 	std::optional<std::array<std::uint32_t, 6>> IconColors(const Icon& a_icon, const General& a_general)

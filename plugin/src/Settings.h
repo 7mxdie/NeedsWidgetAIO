@@ -204,6 +204,10 @@ namespace Settings
 		bool  trend{ false };         // a small arrow: getting worse or better (bTrendArrow)
 		// The second row or column (iGroup 1 icons), placed like the first (fLine2PosX/Y).
 		float line2X{ 4.0f };
+		// 3.1 (Tom, for Plan or Perish: its icons on one side, the needs on the other): which end the
+		// second row or column starts from. -1 Automatic: the first row's end, unless that runs it off
+		// the screen edge it sits by (Line2FromFarEnd); 0 left (top), 1 right (bottom). iLine2FromFarEnd.
+		int   line2FromFarEnd{ -1 };
 		float line2Y{ 87.0f };
 
 		bool operator==(const General&) const = default;
@@ -292,6 +296,9 @@ namespace Settings
 		float size;
 	};
 	Placed Place(const Icon& a_icon, const General& a_general);
+
+	// Whether the second row or column starts from its far end (right, bottom), Automatic worked out.
+	bool Line2FromFarEnd(const General& a_general);
 
 	// Our settings pages call MarkEditing every time they draw, which SKSE Menu
 	// Framework only does while one of them is on screen. While that is recent,

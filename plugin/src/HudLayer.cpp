@@ -427,11 +427,14 @@ bool HudLayer::SendStyle()
 // same end one row (or column) over, every row as far apart as the biggest icon.
 std::pair<float, float> HudLayer::LineOffset(Needs::Id a_id, const Settings::General& a_general) const
 {
-	auto line = Line(Settings::Get(a_id).group, a_general);
-	if (a_general.fromFarEnd) {
+	const int group = Settings::Get(a_id).group;
+	auto      line = Line(group, a_general);
+	// 3.1: the second row or column has its own end (Tom, Plan or Perish).
+	const bool farEnd = group == 1 ? Settings::Line2FromFarEnd(a_general) : a_general.fromFarEnd;
+	if (farEnd) {
 		std::reverse(line.begin(), line.end());
 	}
-	const float direction = a_general.fromFarEnd ? -1.0f : 1.0f;
+	const float direction = farEnd ? -1.0f : 1.0f;
 	const float k = a_general.groupSize / 100.0f;
 	const auto  perLine = a_general.perLine > 0 ? static_cast<std::size_t>(a_general.perLine) : line.size();
 	float       widest = 0.0f;

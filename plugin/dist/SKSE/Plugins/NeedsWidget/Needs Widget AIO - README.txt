@@ -63,6 +63,8 @@ New in 3.1:
   - One icon per disease can keep each disease in the order you caught it, so its
     icon stays put, and each disease has its own picture.
   - Your own pictures from the custom folder (above).
+  - The second row or column can start from its own end, so one lot of icons can sit
+    on the left of the screen and the other on the right.
 
 Also new in 3.0:
   - Worst first: a row or column lines up by how bad each need is; Show at most N

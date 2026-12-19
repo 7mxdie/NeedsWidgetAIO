@@ -1177,6 +1177,19 @@ namespace SettingsUI
 				static constexpr const char* SECOND = "Icons put in the second row (each icon's section, Row) line up here instead,\nthe same way as the first.";
 				changed |= a_rows.Slider(row ? "Second row: position by X" : "Second column: position by X", SECOND, &g.line2X, d.line2X, 0.0f, 100.0f, "%.1f%%");
 				changed |= a_rows.Slider(row ? "Second row: position by Y" : "Second column: position by Y", SECOND, &g.line2Y, d.line2Y, 0.0f, 100.0f, "%.1f%%");
+				// 3.1 (Tom, Plan or Perish): its own end, e.g. the needs on the right and the rest on the left.
+				{
+					static constexpr std::array<const char*, 3> ROW2_ENDS{ "Automatic", "The left", "The right" };
+					static constexpr std::array<const char*, 3> COLUMN2_ENDS{ "Automatic", "The top", "The bottom" };
+					int end2 = g.line2FromFarEnd + 1;
+					if (a_rows.Pick(row ? "Second row: start from" : "Second column: start from",
+							"Automatic: the same end as the first, unless that would run it off the edge of the screen it sits by.\n"
+							"The position is the icon at the end it starts from.",
+							&end2, d.line2FromFarEnd + 1, row ? ROW2_ENDS : COLUMN2_ENDS)) {
+						g.line2FromFarEnd = end2 - 1;
+						changed = true;
+					}
+				}
 
 				const bool reordered = !SameOrder(g.order, d.order);
 				if (a_rows.Block("order of the icons up down first last", reordered)) {
