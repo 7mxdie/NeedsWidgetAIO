@@ -16,6 +16,7 @@ Release/<label>/NeedsWidgetAIO-<label>.zip containing exactly:
     SKSE/Plugins/NeedsWidget/Icons/<the shipped extra icons>.ini
     SKSE/Plugins/NeedsWidget/Styles/<the 49 icon styles>.ini
     Interface/NeedsWidget/widget.swf
+    Interface/NeedsWidget/custom/Put your pictures here.txt
     Interface/NeedsWidget/icons/<the glyphs, two frames and the styles' frames>.swf
 
 Then reopens the zip and checks every entry against its source by SHA-256.
@@ -30,13 +31,13 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ICONS = os.path.join(HERE, "swf", "build", "Interface", "NeedsWidget", "icons")
 PICTURES = ["hunger", "cold", "fatigue", "stress", "dirt", "encumbrance", "thirst", "wetness", "vitality", "disease",
-            "light", "lantern", "wounds", "injury", "vampire", "magicdebuffs", "lute", "flute", "drum", "strength", "agility", "intelligence", "temperature", "werewolf", "homesick", "frame_ring", "frame_bar"]
+            "light", "lantern", "wounds", "injury", "vampire", "magicdebuffs", "lute", "flute", "drum", "strength", "agility", "intelligence", "temperature", "werewolf", "homesick", "teeth", "skooma", "drunk", "frame_ring", "frame_bar"]
 # 3.0: the alternative pictures players can pick for any icon (swf/art/alternatives.py).
 sys.path.insert(0, os.path.join(HERE, "swf", "art"))
 import alternatives  # noqa: E402
 PICTURES = PICTURES + list(alternatives.ALTERNATIVES)
 # Extra icons the main mod ships (docs/EXTRA-ICONS.md); their art is in PICTURES.
-EXTRA_ICONS = ["Light Level", "Lantern Fuel", "Wounds", "Injury", "Vampire", "Magic Debuffs", "Bard - Lute", "Bard - Flute", "Bard - Drum", "Strength", "Agility", "Intelligence", "Temperature", "Werewolf", "Homesick", "Disease 2", "Disease 3", "Disease 4", "Disease 5", "Disease 6"]
+EXTRA_ICONS = ["Light Level", "Lantern Fuel", "Wounds", "Injury", "Vampire", "Magic Debuffs", "Bard - Lute", "Bard - Flute", "Bard - Drum", "Strength", "Agility", "Intelligence", "Temperature", "Werewolf", "Homesick", "Teeth", "Skooma", "Drunk", "Disease 2", "Disease 3", "Disease 4", "Disease 5", "Disease 6"]
 FILES = {
     "SKSE/Plugins/NeedsWidget.dll": os.path.join(HERE, "plugin", "build", "windows", "x64", "release", "NeedsWidget.dll"),
     "SKSE/Plugins/NeedsWidget.ini": os.path.join(HERE, "plugin", "dist", "SKSE", "Plugins", "NeedsWidget.ini"),
@@ -44,6 +45,8 @@ FILES = {
     "SKSE/Plugins/NeedsWidget/Presets/Norden.ini": os.path.join(HERE, "plugin", "dist", "SKSE", "Plugins", "NeedsWidget", "Presets", "Norden.ini"),
     "SKSE/Plugins/NeedsWidget/Needs Widget AIO - README.txt": os.path.join(HERE, "plugin", "dist", "SKSE", "Plugins", "NeedsWidget", "Needs Widget AIO - README.txt"),
     "SKSE/Plugins/NeedsWidget/LICENSE.txt": os.path.join(HERE, "plugin", "dist", "SKSE", "Plugins", "NeedsWidget", "LICENSE.txt"),
+    # 3.1: the folder for players' own pictures, with a note on what goes in it.
+    "Interface/NeedsWidget/custom/Put your pictures here.txt": os.path.join(HERE, "plugin", "dist", "Interface", "NeedsWidget", "custom", "Put your pictures here.txt"),
     "Interface/NeedsWidget/widget.swf": os.path.join(HERE, "swf", "build", "Interface", "NeedsWidget", "widget.swf"),
 }
 for _name in EXTRA_ICONS:

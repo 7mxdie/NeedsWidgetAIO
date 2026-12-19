@@ -81,6 +81,18 @@ function stageColor(stage)
 	return stageColors[stage];
 }
 
+// 3.1 (FutureFerrari): an icon can have its own six colours (setIconColors); the rest use the
+// scheme's. Everything that colours an icon by its stage asks here.
+function iconColor(o)
+{
+	var s = o.stage < 0 ? 0 : (o.stage > 5 ? 5 : o.stage);
+	if (o.colors != undefined)
+	{
+		return o.colors[s];
+	}
+	return stageColors[s];
+}
+
 // 3.0 icon styles (swf/styles, docs/STYLES.md). setShape tells the widget how a style's meter
 // is drawn; setStyle's look "shape" then uses it. Numbers come in icon units, centred on 0,0.
 // A list of points is "x,y x,y ..."; several lists are split by "|" (";" starts an ini comment).
@@ -285,7 +297,7 @@ function drawMeter(i)
 	{
 		return;
 	}
-	var color = stageColor(o.stage);
+	var color = iconColor(o);
 	if (style.look == "shape")
 	{
 		drawShapeMeter(o, m, f, color);
@@ -326,7 +338,7 @@ function artColor(o)
 	{
 		return shape.glyph;
 	}
-	return style.tintArt ? stageColor(o.stage) : 0xFFFFFF;
+	return style.tintArt ? iconColor(o) : 0xFFFFFF;
 }
 
 function multiply(mc, c, boost)
@@ -343,9 +355,9 @@ function applyTint(i)
 {
 	var o = icons[i];
 	multiply(o.clip.art, artColor(o), 0);
-	multiply(o.clip.art2, stageColor(o.stage), 0);
-	multiply(o.clip.frame, style.look == "shape" && shape.tintFrame ? stageColor(o.stage) : 0xFFFFFF, 0);
-	o.clip.label.textColor = numberStyle.tint ? stageColor(o.stage) : 0xFFFFFF;
+	multiply(o.clip.art2, iconColor(o), 0);
+	multiply(o.clip.frame, style.look == "shape" && shape.tintFrame ? iconColor(o) : 0xFFFFFF, 0);
+	o.clip.label.textColor = numberStyle.tint ? iconColor(o) : 0xFFFFFF;
 }
 
 // The numbers (TEST9, Tom: bigger, moved about, and easier to see). sizePct scales
@@ -612,7 +624,8 @@ function setLayout(i, xPct, yPct, sizePct, alphaPct, showNumber, dx, dy, ndx, nd
 	c._y = a.y + a.h * yPct / 100 + dy;
 	c._xscale = sizePct;
 	c._yscale = sizePct;
-	c._alpha = alphaPct;
+	icons[i].baseAlpha = alphaPct;
+	c._alpha = alphaPct * (icons[i].fadeNow == undefined ? 100 : icons[i].fadeNow) / 100;
 	c.label._visible = showNumber;
 	syncEdge(i);
 }
@@ -700,7 +713,7 @@ function callout(i, text, ms, side)
 	{
 		var t = g["t" + e];
 		t.text = text;
-		t.textColor = e < 4 ? 0x000000 : stageColor(o.stage);
+		t.textColor = e < 4 ? 0x000000 : iconColor(o);
 	}
 	var w = g.t4.textWidth + 6;
 	var gx = o.clip._x - w / 2;
@@ -759,7 +772,7 @@ function drawPips(i)
 	{
 		var x = (n - 2) * 7;
 		var lit = o.stage > n;
-		p.beginFill(lit ? stageColor(o.stage) : 0x000000, lit ? 100 : 45);
+		p.beginFill(lit ? iconColor(o) : 0x000000, lit ? 100 : 45);
 		p.moveTo(x, pipsY - 2.6);
 		p.lineTo(x + 2.6, pipsY);
 		p.lineTo(x, pipsY + 2.6);
@@ -790,7 +803,7 @@ function setTrend(i, dir)
 	{
 		return;
 	}
-	var c = stageColor(o.stage);
+	var c = iconColor(o);
 	var y = dir > 0 ? -27 : -19;
 	t.beginFill(0x000000, 70);
 	t.moveTo(26, y - dir * 6.5);
@@ -802,6 +815,51 @@ function setTrend(i, dir)
 	t.lineTo(30.5, y + dir * 2.3);
 	t.lineTo(21.5, y + dir * 2.3);
 	t.endFill();
+}
+
+// 3.1: this icon's own colours, best to worst; on false goes back to the scheme's.
+function setIconColors(i, on, c0, c1, c2, c3, c4, c5)
+{
+	var o = icons[i];
+	o.colors = on ? [c0, c1, c2, c3, c4, c5] : undefined;
+	drawMeter(i);
+	applyTint(i);
+	drawPips(i);
+	if (o.trend != 0 && o.trend != undefined)
+	{
+		setTrend(i, o.trend);
+	}
+}
+
+// 3.1 (PreeminentMethEffigy): fade one icon to alphaPct of its opacity over ms, while its value
+// stands still; the dll sends 100 the moment it moves. pulseTick runs it.
+function setIconFade(i, alphaPct, ms)
+{
+	var o = icons[i];
+	var now = o.fadeNow == undefined ? 100 : o.fadeNow;
+	o.fade = {from: now, to: alphaPct, start: getTimer(), ms: ms};
+	if (ms <= 0)
+	{
+		o.fadeNow = alphaPct;
+		o.fade = undefined;
+		o.clip._alpha = (o.baseAlpha == undefined ? 100 : o.baseAlpha) * alphaPct / 100;
+	}
+}
+
+function iconFadeTick(i, now)
+{
+	var o = icons[i];
+	if (o.fade == undefined)
+	{
+		return;
+	}
+	var f = Math.min(1, (now - o.fade.start) / o.fade.ms);
+	o.fadeNow = o.fade.from + (o.fade.to - o.fade.from) * f;
+	o.clip._alpha = (o.baseAlpha == undefined ? 100 : o.baseAlpha) * o.fadeNow / 100;
+	if (f >= 1)
+	{
+		o.fade = undefined;
+	}
 }
 
 function flashTick(i, now)
@@ -820,7 +878,7 @@ function flashTick(i, now)
 	}
 	var boost = (o.flashPeak == undefined ? FLASH_BRIGHT : o.flashPeak) * (1 - t);
 	multiply(o.clip.art, artColor(o), boost);
-	multiply(o.clip.art2, stageColor(o.stage), boost);
+	multiply(o.clip.art2, iconColor(o), boost);
 }
 
 // Every frame: an icon at its worst stage fades its glyph and meter down and back
@@ -850,6 +908,7 @@ function pulseTick()
 		o.clip.meter._alpha = a;
 		flashTick(i, now);
 		calloutTick(i, now);
+		iconFadeTick(i, now);
 	}
 }
 

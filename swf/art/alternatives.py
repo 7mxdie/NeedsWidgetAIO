@@ -44,6 +44,10 @@ NEEDS = [
     ("temperature", ["delapouite_thermometer-hot", "delapouite_thermometer-cold", "lorc_campfire"]),
     ("werewolf", ["lorc_wolf-head", "lorc_wolf-howl", "lorc_moon-claws", "lorc_claw-slashes"]),
     ("homesick", ["delapouite_village", "delapouite_family-house", "lorc_castle", "delapouite_house-keys", "delapouite_fireplace"]),
+    # 3.1 (2026-12-19): Teeth, Skooma and Drunk.
+    ("teeth", ["caro-asercion_toothbrush"]),
+    ("skooma", ["lorc_fizzing-flask", "lorc_bubbling-flask"]),
+    ("drunk", ["delapouite_beer-horn", "lorc_brandy-bottle", "lorc_wine-glass"]),
 ]
 
 ARTISTS = {"lorc": "Lorc", "delapouite": "Delapouite", "skoll": "Skoll", "sbed": "Sbed", "zajkonur": "Zajkonur",

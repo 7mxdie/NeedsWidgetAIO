@@ -1,3 +1,4 @@
+#include "CustomArt.h"
 #include "Extras.h"
 #include "Hotkey.h"
 #include "HudLayer.h"
@@ -15,6 +16,8 @@ namespace
 			// Every plugin is loaded now, SKSE Menu Framework included. Extra icons
 			// first: the settings are saved under their names.
 			Extras::Scan();
+			// 3.1: players' own pictures (Interface/NeedsWidget/custom/) into the icons folder.
+			CustomArt::Convert("Data/Interface/NeedsWidget/custom", "Data/Interface/NeedsWidget/icons", [](const std::string& a_line) { logs::info("{}", a_line); });
 			Styles::Scan();  // before Settings::Load: its log line and colours look the style up
 			Settings::Load();
 			SettingsUI::Register();

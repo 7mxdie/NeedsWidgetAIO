@@ -87,6 +87,10 @@ private:
 		float  f;      // the need's share, 0-1, before "meters drain"
 	};
 	std::array<std::deque<Sample>, Needs::kCount> history{};  // the last minute of readings: trend and time to worst
+	std::array<float, Needs::kCount> stillValue{};   // 3.1 per-icon fade: the reading last seen move,
+	std::array<bool, Needs::kCount>  stillKnown{};   // whether there is one yet,
+	std::array<float, Needs::kCount> stillAt{};      // when it moved (clock),
+	std::array<float, Needs::kCount> iconFadeSent{};  // and the fade the widget has, in percent
 	std::array<int, Needs::kCount>  trendSent{};               // what the widget's arrow shows: -1 better, 0 steady, 1 worse
 	std::array<float, Needs::kCount> trendFrom{};              // the reading the last move was measured from; -1 none yet
 	std::array<int, Needs::kCount>   trendDir{};               // the last move: -1 better, 1 worse

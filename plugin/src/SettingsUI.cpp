@@ -1,5 +1,6 @@
 #include "SettingsUI.h"
 
+#include "CustomArt.h"
 #include "Extras.h"
 #include "Hotkey.h"
 #include "HudLayer.h"
@@ -1461,6 +1462,10 @@ namespace SettingsUI
 			}
 			picturesRead = true;
 			pictures.clear();
+			if (a_again) {
+				// 3.1: pictures dropped in the custom folder since the game started.
+				CustomArt::Convert("Data/Interface/NeedsWidget/custom", "Data/Interface/NeedsWidget/icons", [](const std::string& a_line) { logs::info("{}", a_line); });
+			}
 			std::error_code ec;
 			for (const auto& entry : std::filesystem::directory_iterator("Data/Interface/NeedsWidget/icons", ec)) {
 				const auto& path = entry.path();
@@ -1487,6 +1492,49 @@ namespace SettingsUI
 			});
 			logs::info("{} pictures to pick from in Interface/NeedsWidget/icons{}", pictures.size(), ec ? std::format(" ({})", ec.message()) : "");
 			return pictures;
+		}
+
+		// The list of every picture, the own one's group first, with a search box (3.0). True with
+		// a_picked set when one is picked.
+		bool PictureCombo(const std::string& a_own, const std::string& a_now, std::string& a_picked)
+		{
+			bool picked = false;
+			if (ImGui::BeginCombo("##value", PictureName(a_now).c_str(), ImGuiComboFlags_HeightLarge)) {
+				static char find[64]{};
+				const auto  wanted = ListSearch(find, sizeof find, "Search pictures");
+				int         shown = 0;
+				// The own picture's group first, then the rest A to Z, each under its heading.
+				const auto ownGroup = PictureGroup(a_own);
+				for (const bool first : { true, false }) {
+					std::string heading;
+					for (const auto& file : Pictures()) {
+						if ((PictureGroup(file) == ownGroup) != first) {
+							continue;
+						}
+						if (!wanted.empty() && Lowered(PictureName(file)).find(wanted) == std::string::npos) {
+							continue;
+						}
+						++shown;
+						if (const auto group = GroupName(PictureGroup(file)); group != heading) {
+							heading = group;
+							ImGui::SeparatorText(heading.c_str());
+						}
+						const auto label = std::format("   {}{}##{}", PictureShort(file), file == a_own ? "  (default)" : "", file);
+						if (ImGui::Selectable(label.c_str(), file == a_now)) {
+							a_picked = file;
+							picked = true;
+						}
+						if (file == a_now && ImGui::IsWindowAppearing()) {
+							ImGui::SetScrollHereY(0.5f);
+						}
+					}
+				}
+				if (shown == 0) {
+					FamilyUI::Dim("No picture has that word.");
+				}
+				ImGui::EndCombo();
+			}
+			return picked;
 		}
 
 		// One icon's lines. a_shown: Show this icon was changed, which keeps itself (Settings::SaveShown).
@@ -1554,6 +1602,46 @@ namespace SettingsUI
 						&g.diseaseEach, Settings::GetGeneralDefaults().diseaseEach)) {
 					Settings::SetGeneral(g);
 				}
+				// 3.1 (GenieA, Skyfoxx94): a fixed place per disease, as Disease Widget SKSE has.
+				if (g.diseaseEach && a_rows.Toggle("Diseases in the order caught",
+										 "On: each disease keeps the icon it took when you caught it, so its place doesn't change\n"
+										 "as another gets worse. Off: this icon shows the worst, Disease 2 the next worst, and so on.",
+										 &g.diseaseOrderCaught, Settings::GetGeneralDefaults().diseaseOrderCaught)) {
+					Settings::SetGeneral(g);
+				}
+				// GenieA, 2026-11-24: "How should I assign a specific icon to a particular medical
+				// condition?" Each disease has its own picture, and whichever icon shows it shows that.
+				if (g.diseaseEach) {
+					static constexpr const char* HELP =
+						"The picture this disease shows, on whichever disease icon it is on: your worst disease\n"
+						"on this one, the next ones on Disease 2 to 6. Every disease starts with its own.\n"
+						"Its stages (Survival Mode's Severe ..., Wildlander's Acute ...) share it.\n"
+						"Kept at once: this needs no Save settings.";
+					for (const auto& kind : Needs::DiseaseKinds()) {
+						const auto picked = g.diseaseArt.find(kind.keys.front());
+						const auto now = picked != g.diseaseArt.end() ? picked->second : kind.art;
+						const bool differs = now != kind.art;
+						const auto title = std::format("Picture for {}", kind.name);
+						if (!a_rows.Line(std::format("{} disease picture icon art {}", title, HELP), differs)) {
+							continue;
+						}
+						const auto note = std::format("Changed. Default: {}", PictureName(kind.art));
+						ImGui::PushID(kind.keys.front().c_str());
+						FamilyUI::RowBegin(0);
+						const bool hovered = FamilyUI::RowName(title.c_str(), false, differs ? note.c_str() : nullptr);
+						ImGui::TableNextColumn();
+						ImGui::SetNextItemWidth(-FLT_MIN);
+						if (std::string art; PictureCombo(kind.art, now, art)) {
+							Settings::SaveDiseaseArt(kind.keys, art == kind.art ? std::string() : art);
+						}
+						if (FamilyUI::RowReset(differs)) {
+							Settings::SaveDiseaseArt(kind.keys, {});
+						}
+						HelpTip(hovered, title.c_str(), HELP);
+						FamilyUI::RowEnd();
+						ImGui::PopID();
+					}
+				}
 			}
 			changed |= a_rows.Toggle("Show the number", nullptr, &icon.showNumber, d.showNumber);
 			if (icon.showNumber) {
@@ -1605,12 +1693,19 @@ namespace SettingsUI
 				changed |= a_rows.Toggle(label.c_str(), nullptr, &icon.hideFromStage, d.hideFromStage);
 			}
 			// 3.0 (Tom): any picture in the icons folder, for any icon. Shows on the widget at once.
-			{
+			// A disease icon with One icon per disease on shows its disease's picture instead (above).
+			if (Needs::ShowsDisease(a_id)) {
+				if (a_id != Needs::kDisease && a_rows.Aside()) {
+					FamilyUI::Dim("Its picture is the disease's own: pick them in Disease's section.");
+				}
+			} else {
 				static constexpr const char* HELP =
 					"Any picture the widget has, for this icon. It changes on screen as you pick.\n"
 					"Grouped by icon, this one first, with a search box: the mod page shows them all by name.\n"
 					"Pictures are the .swf files in Data/Interface/NeedsWidget/icons/: a reskin or\n"
-					"another mod can add more, then press Look again.";
+					"another mod can add more, then press Look again.\n"
+					"Your own: put PNG pictures in Data/Interface/NeedsWidget/custom/ and press Look again.\n"
+					"They show under Custom. White ones take the stage colours like the mod's own.";
 				const auto own = Needs::DefaultArt(a_id);
 				const auto now = icon.art.empty() ? own : icon.art;
 				const bool differs = icon.art != d.art;
@@ -1626,40 +1721,9 @@ namespace SettingsUI
 					ImVec2 again{};
 					ImGui::CalcTextSize(&again, "Look again", nullptr, true, -1.0f);
 					ImGui::SetNextItemWidth((std::max)(avail.x - again.x - ImGui::GetStyle()->FramePadding.x * 2.0f - ImGui::GetStyle()->ItemSpacing.x, 60.0f));
-					if (ImGui::BeginCombo("##value", PictureName(now).c_str(), ImGuiComboFlags_HeightLarge)) {
-						static char find[64]{};
-						const auto  wanted = ListSearch(find, sizeof find, "Search pictures");
-						int         shown = 0;
-						// This icon's own group first, then the rest A to Z, each under its heading.
-						const auto ownGroup = PictureGroup(own);
-						for (const bool first : { true, false }) {
-							std::string heading;
-							for (const auto& file : Pictures()) {
-								if ((PictureGroup(file) == ownGroup) != first) {
-									continue;
-								}
-								if (!wanted.empty() && Lowered(PictureName(file)).find(wanted) == std::string::npos) {
-									continue;
-								}
-								++shown;
-								if (const auto group = GroupName(PictureGroup(file)); group != heading) {
-									heading = group;
-									ImGui::SeparatorText(heading.c_str());
-								}
-								const auto label = std::format("   {}{}##{}", PictureShort(file), file == own ? "  (default)" : "", file);
-								if (ImGui::Selectable(label.c_str(), file == now)) {
-									icon.art = file == own ? std::string() : file;
-									changed = true;
-								}
-								if (file == now && ImGui::IsWindowAppearing()) {
-									ImGui::SetScrollHereY(0.5f);
-								}
-							}
-						}
-						if (shown == 0) {
-							FamilyUI::Dim("No picture has that word.");
-						}
-						ImGui::EndCombo();
+					if (std::string picked; PictureCombo(own, now, picked)) {
+						icon.art = picked == own ? std::string() : picked;
+						changed = true;
 					}
 					ImGui::SameLine();
 					if (ImGui::SmallButton("Look again")) {
@@ -1681,6 +1745,30 @@ namespace SettingsUI
 			}
 			changed |= a_rows.Slider("Size", "This icon's own size, on top of Size of all icons.", &icon.size, d.size, 25.0f, 300.0f, "%.0f%%");
 			changed |= a_rows.Slider("Opacity", "How solid this icon is. At 0% it can't be seen.", &icon.opacity, d.opacity, 0.0f, 100.0f, "%.0f%%");
+			// 3.1 (FutureFerrari): this icon's own colours, e.g. Light Level yellow in the light, blue in shadow.
+			{
+				int pick = icon.colors + 1;
+				if (a_rows.Pick("Colours of this icon",
+						"Same as General: the Colours picked on the General page. Its own: six colours for this icon only,\n"
+						"best stage first. The others are the General page's schemes, for this icon alone.",
+						&pick, d.colors + 1,
+						{ "Same as General", "Bone to red", "Green to red", "Its own", "The style's own", "Blue to orange (colour-blind)" })) {
+					icon.colors = pick - 1;
+					changed = true;
+				}
+				if (icon.colors == static_cast<int>(Settings::ColorScheme::kCustom)) {
+					changed |= CustomColors(a_rows, icon.ownColors, d.ownColors);
+				}
+			}
+			// 3.1 (PreeminentMethEffigy): fade this icon while nothing about it changes.
+			changed |= a_rows.Toggle("Fade while it stays the same",
+				"Fades this icon once its value hasn't moved for a while, and brings it back the moment it moves.\n"
+				"It stays up at the two worst stages while General > Stay on screen while a need is at its worst two stages is on.",
+				&icon.fadeStill, d.fadeStill);
+			if (icon.fadeStill) {
+				changed |= a_rows.Slider("Fade after", "Seconds without a change before it fades.", &icon.fadeAfter, d.fadeAfter, 1.0f, 120.0f, "%.0f s");
+				changed |= a_rows.Slider("Fade to", "How solid it stays once faded, as a share of its opacity. 0% hides it.", &icon.fadeTo, d.fadeTo, 0.0f, 100.0f, "%.0f%%");
+			}
 			if (Settings::GetGeneral().arrangement == Settings::Arrangement::kFree) {
 				static constexpr const char* HELP = "Where this icon sits, as a share of the screen.";
 				changed |= a_rows.Slider("Position by X", HELP, &icon.x, d.x, 0.0f, 100.0f, "%.1f%%");

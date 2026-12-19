@@ -1,12 +1,12 @@
-Needs Widget AIO 3.0.0
+Needs Widget AIO 3.1.0
 by mxdie (Tom)
 
 Shows your needs as icons on the HUD, from whichever needs mods you have:
 Survival Mode, SunHelm, Last Seed, iNeed, Frostfall, Stress and Fear, Dirt and
 Blood, Bathing in Skyrim, Keep It Clean, DVSMP Survival Tweaks, Tears of Kyne,
 Immersive Needs, Realistic Needs and Diseases, Super Simple Needs, Simple Needs
-Expanded, Vitality Mode, Frostbite (.esp or .esl) and Drink It Off, plus encumbrance
-from the game.
+Expanded, Vitality Mode, Frostbite (.esp or .esl), Drink It Off and SunHelm - Wetness
+Addon, plus encumbrance from the game.
 A need with no mod behind it just doesn't show.
 
 It also comes with icons that aren't needs:
@@ -15,7 +15,8 @@ It also comes with icons that aren't needs:
   Lantern Fuel  Chesko's Wearable Lanterns oil or torchbug pollen, when fuel is on, or
                 Fuelable Lanterns for Quick Light.
   Wounds        how badly hurt you are, from Wounds.
-  Injury        Blade & Blunt's injuries (Starfrost's fourth need), or Rogues 'n Raiders'.
+  Injury        Blade & Blunt's injuries (Starfrost's fourth need), Rogues 'n Raiders',
+                or Simple Combat Injuries.
   Vampire       your vampire stage, 1 to 4. Hidden unless you're a vampire.
   Werewolf      seconds left in beast form. Only shows while you're transformed.
   Magic Debuffs Rogues 'n Raiders' hexes, sorceries and curses.
@@ -28,11 +29,18 @@ It also comes with icons that aren't needs:
                 Improved) or Frostfall. Cold is how cold you are; this is the weather.
   Homesick      how long since you were last in a player home, from Simple Needs
                 Expanded. Hidden until it has seen you in one.
+  Teeth         days since you last brushed, from Toothbrushes of Tamriel.
+  Skooma        Skyrim on Skooma: high, Skooma Bliss, addicted or overdosed.
+  Drunk         Animated Inebriation: tipsy up to blacking out.
   Disease 2-6   with "One icon per disease" on (Disease's section on the Icons page),
                 each further disease gets its own icon, named. Off, they aren't there.
 
 Other mods can add icons of their own, one ini file each in
 SKSE/Plugins/NeedsWidget/Icons/. They show in the same widget and menu.
+
+Your own pictures: put PNG files in Data/Interface/NeedsWidget/custom/ and they
+show in every icon's Picture list under Custom (or press Look again there). White
+pictures on a clear background take the stage colours like the mod's own.
 
 Settings are in the SKSE Menu Framework menu under "Needs Widget AIO".
 Saving there writes Data/SKSE/Plugins/NeedsWidget_Custom.ini.
@@ -48,6 +56,13 @@ Icon only and Fill, or one of 49 styles, each with its own frame, meter and colo
 Styles are files in SKSE/Plugins/NeedsWidget/Styles/, so other mods can add more.
 Every icon can also show any of 131 other pictures (Icons page, Picture: grouped
 by icon, with a search box).
+
+New in 3.1:
+  - Each icon can have its own colours (its section on the Icons page).
+  - Each icon can fade while its value stays the same, and comes back when it moves.
+  - One icon per disease can keep each disease in the order you caught it, so its
+    icon stays put, and each disease has its own picture.
+  - Your own pictures from the custom folder (above).
 
 Also new in 3.0:
   - Worst first: a row or column lines up by how bad each need is; Show at most N
@@ -101,6 +116,9 @@ widget can tint them, and given a soft dark edge.
   Intelligence    Brain                   by Lorc        https://game-icons.net/1x1/lorc/brain.html
   Temperature     Thermometer scale       by Lorc        https://game-icons.net/1x1/lorc/thermometer-scale.html
   Werewolf        Werewolf                by Lorc        https://game-icons.net/1x1/lorc/werewolf.html
+  Teeth           Tooth                   by Lorc        https://game-icons.net/1x1/lorc/tooth.html
+  Skooma          Bottle vapors           by Lorc        https://game-icons.net/1x1/lorc/bottle-vapors.html
+  Drunk           Beer stein              by Lorc        https://game-icons.net/1x1/lorc/beer-stein.html
 
 Alternative pictures, picked per icon on the Icons page (same changes):
 
@@ -235,6 +253,12 @@ Alternative pictures, picked per icon on the Icons page (same changes):
   Homesick: castle              Castle                  by Lorc          https://game-icons.net/1x1/lorc/castle.html
   Homesick: house keys          House keys              by Delapouite    https://game-icons.net/1x1/delapouite/house-keys.html
   Homesick: fireplace           Fireplace               by Delapouite    https://game-icons.net/1x1/delapouite/fireplace.html
+  Teeth: toothbrush             Toothbrush              by Caro Asercion https://game-icons.net/1x1/caro-asercion/toothbrush.html
+  Skooma: fizzing flask         Fizzing flask           by Lorc          https://game-icons.net/1x1/lorc/fizzing-flask.html
+  Skooma: bubbling flask        Bubbling flask          by Lorc          https://game-icons.net/1x1/lorc/bubbling-flask.html
+  Drunk: beer horn              Beer horn               by Delapouite    https://game-icons.net/1x1/delapouite/beer-horn.html
+  Drunk: brandy bottle          Brandy bottle           by Lorc          https://game-icons.net/1x1/lorc/brandy-bottle.html
+  Drunk: wine glass             Wine glass              by Lorc          https://game-icons.net/1x1/lorc/wine-glass.html
 
 
 CODE

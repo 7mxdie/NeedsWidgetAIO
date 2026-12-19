@@ -162,6 +162,7 @@ namespace Extras
 			s.wornKeywords = idValues(L"sWornKeywords");
 			s.effects = idValues(L"sEffects");
 			s.effectKeywords = idValues(L"sEffectKeywords");
+			s.globals = idValues(L"sGlobals");
 			s.keys = Split(s.key, ',');
 			s.noActor = ReadFloat(a_file, section, L"bNoActor").value_or(0.0f) != 0.0f;
 			s.passPlayer = ReadFloat(a_file, section, L"bPassPlayer").value_or(1.0f) != 0.0f;
@@ -247,8 +248,8 @@ namespace Extras
 					problem = "a Spells source needs sSpells or sWornKeywords, and sPlugin";
 				}
 			} else if (s.type == "magiceffect") {
-				if ((s.effects.empty() && s.effectKeywords.empty()) || s.plugins.empty()) {
-					problem = "a MagicEffect source needs sEffects or sEffectKeywords, and sPlugin";
+				if ((s.effects.empty() && s.effectKeywords.empty() && s.globals.empty()) || s.plugins.empty()) {
+					problem = "a MagicEffect source needs sEffects, sEffectKeywords or sGlobals, and sPlugin";
 				}
 			} else if (s.type == "storagefloat") {
 				if (s.keys.empty()) {
@@ -291,8 +292,12 @@ namespace Extras
 				if (s.plugins.empty()) {
 					s.plugins = { "Super Simple Needs.esp" };
 				}
+			} else if (s.type == "toothbrushes") {
+				if (s.plugins.empty()) {
+					s.plugins = { "Toothbrushes of Tamriel.esp" };
+				}
 			} else {
-				problem = std::format("sType {} is not one this build knows (Global, FactionRank, ActorValue, Papyrus, QuestFunction, StorageFloat, Spells, MagicEffect, ScriptVariable, Wounds, SLOVE, MiniNeeds, OCum, QuickLightFuel, WerewolfTime, SimpleNeedsHome, DiseaseRank)", s.type);
+				problem = std::format("sType {} is not one this build knows (Global, FactionRank, ActorValue, Papyrus, QuestFunction, StorageFloat, Spells, MagicEffect, ScriptVariable, Wounds, SLOVE, MiniNeeds, OCum, QuickLightFuel, WerewolfTime, SimpleNeedsHome, Toothbrushes, DiseaseRank)", s.type);
 			}
 			if (problem.empty() && s.maxFormID != 0 && s.maxEditorID.empty() && s.plugins.empty()) {
 				problem = "iMaxFormID needs sPlugin";

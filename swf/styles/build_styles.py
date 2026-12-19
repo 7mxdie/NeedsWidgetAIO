@@ -25,6 +25,8 @@ sys.path.insert(0, os.path.dirname(HERE))
 import build_icons as bi  # noqa: E402
 import style_defs  # noqa: E402
 
+PAGE_NEEDS = ["hunger", "cold", "fatigue", "thirst", "stress", "dirt", "encumbrance", "disease", "wetness", "vitality"]
+
 OUT_ICONS = os.path.join(HERE, "..", "build", "Interface", "NeedsWidget", "icons")
 OUT_INI = os.path.join(HERE, "..", "build", "SKSE", "Plugins", "NeedsWidget", "Styles")
 TWIPS = bi.TWIPS
@@ -606,6 +608,7 @@ def main():
     os.makedirs(OUT_ICONS, exist_ok=True)
     os.makedirs(OUT_INI, exist_ok=True)
     sheet = []
+    page = []
     for n, s in enumerate(style_defs.STYLES, 2):
         items = shapes_of(s["frame"]) if s["frame"] else []
         frame_bounds = None
@@ -618,6 +621,32 @@ def main():
         ini = style_ini(n, s, frame_bounds)
         with open(os.path.join(OUT_INI, s["key"] + ".ini"), "w", encoding="utf-8", newline="\r\n") as f:
             f.write(ini)
+        if "--page" in sys.argv:
+            # The Nexus image (3.0): each style at fine, part way, bad and worst, with a real glyph in
+            # the stage colour, a different need per style. Rendered by headless Edge.
+            need = PAGE_NEEDS[(n - 2) % len(PAGE_NEEDS)]
+            with open(os.path.join(HERE, "..", "art", need + ".svg"), encoding="utf-8") as f:
+                body = f.read()
+            body = body[body.index(">", body.index("<svg")) + 1:body.rindex("</svg>")]
+            row = []
+            for share, stage in ((0.1, 0), (.4, 2), (.7, 3), (1.0, 5)):
+                c = s["stages"][stage]
+                frame = svg_of(items)
+                if s["tint_frame"]:
+                    frame = frame.replace('fill="#ffffff"', f'fill="{c}"')
+                glyph_c = c if s["glyph"] == "stage" else s["glyph"]
+                gy, gs = s["cy"], s["size"]
+                glyph = body.replace('fill="#FFFFFF"', f'fill="{glyph_c}"').replace('fill="#ffffff"', f'fill="{glyph_c}"')
+                inner = f'<svg x="{32 - gs / 2}" y="{gy - gs / 2}" width="{gs}" height="{gs}" viewBox="0 0 64 64">{glyph}</svg>'
+                if "sMeter = glyph" in ini:
+                    # Hollow: a copy of the glyph in the stage colour, showing from the bottom up to the share.
+                    full = body.replace('fill="#FFFFFF"', f'fill="{c}"').replace('fill="#ffffff"', f'fill="{c}"')
+                    cut = gy + gs / 2 - gs * share
+                    cid = "h%d%d" % (n, stage)
+                    inner += (f'<clipPath id="{cid}"><rect x="0" y="{cut:.2f}" width="64" height="64"/></clipPath>'
+                              f'<g clip-path="url(#{cid})"><svg x="{32 - gs / 2}" y="{gy - gs / 2}" width="{gs}" height="{gs}" viewBox="0 0 64 64">{full}</svg></g>')
+                row.append(f'<svg viewBox="0 0 64 64">{frame}{meter_svg(ini, share, stage, c)}{inner}</svg>')
+            page.append(f'<div class="l"><b>{s["name"]}</b>{"".join(row)}</div>')
         if "--sheet" in sys.argv:
             row = []
             for share, stage in ((0.0, 0), (.35, 1), (.7, 3), (1.0, 5)):
@@ -636,6 +665,16 @@ def main():
                 'display:grid;grid-template-columns:repeat(2,1fr);gap:2px}.l{display:flex;align-items:center;gap:4px}b{width:130px}'
                 'svg{width:56px;height:56px;background:#555a50}</style>' + "".join(sheet))
         with open(os.path.join(HERE, "..", "build", "styles-check.html"), "w", encoding="utf-8") as f:
+            f.write(html)
+    if "--page" in sys.argv:
+        page.sort(key=lambda h: h.lower())
+        html = ('<!doctype html><meta charset="utf-8"><style>body{background:#151518;color:#ece9e2;font:20px Georgia,serif;margin:28px 36px;width:1848px}'
+                'h1{font-size:34px;font-weight:bold;margin:0 0 6px}p{color:#aaa;margin:0 0 22px;font-size:19px}'
+                '.g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 26px}.l{display:flex;align-items:center;gap:6px}'
+                'b{width:178px;font-weight:normal;font-size:20px}svg{width:76px;height:76px;background:#3d4038;border-radius:3px}</style>'
+                '<h1>49 icon styles</h1><p>Beside the classic Ring, Bar, Icon only and Fill. Each shown fine, part way, bad and at its worst, in its own colours. '
+                'General page, Look, Style.</p><div class="g">' + "".join(page) + "</div>")
+        with open(os.path.join(HERE, "..", "build", "styles-page.html"), "w", encoding="utf-8") as f:
             f.write(html)
     print("styles ok:", len(style_defs.STYLES))
 

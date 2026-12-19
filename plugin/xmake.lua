@@ -3,7 +3,7 @@ includes("lib/commonlibsse-ng")
 
 -- set project constants
 set_project("NeedsWidget")
-set_version("3.0.0")
+set_version("3.1.0")
 set_languages("c++23")
 set_warnings("allextra")
 
@@ -26,3 +26,5 @@ target("NeedsWidget")
     set_pcxxheader("src/pch.h")
     -- The SKSE Menu Framework header calls the wide Windows API through the generic macros.
     add_defines("UNICODE", "_UNICODE", "_SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING")
+    -- 3.1 custom pictures (CustomArt.cpp): Windows Imaging Component.
+    add_syslinks("windowscodecs", "ole32")

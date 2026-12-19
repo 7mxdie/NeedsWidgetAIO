@@ -2,6 +2,8 @@
 
 #include "Needs.h"
 
+#include <map>
+
 // Layout and look. Positions are percentages of the visible screen.
 //
 // Two files, so a reskin or a modlist can ship its own defaults without ever
@@ -38,6 +40,16 @@ namespace Settings
 		// indoors. iGroup: 0 the main row or column, 1 the second one (General::line2X/Y).
 		int where{ 0 };
 		int group{ 0 };
+		// 3.1 (FutureFerrari: each icon its own colours, "Light Level yellow when bright, dark blue in
+		// shadow"). iColors: -1 the General page's; otherwise a ColorScheme, kCustom meaning this
+		// icon's own six (sStage0Color-sStage5Color in its section), best to worst.
+		int                          colors{ -1 };
+		std::array<std::uint32_t, 6> ownColors{ 0xECE9E2, 0xE8DDB0, 0xE8C870, 0xE8A060, 0xD9503F, 0xFF2E1F };
+		// 3.1 (PreeminentMethEffigy): fade this icon to fadeTo percent once its value hasn't moved for
+		// fadeAfter seconds; back at once when it moves. bFadeStill, fFadeTo, fFadeAfter.
+		bool  fadeStill{ false };
+		float fadeTo{ 30.0f };
+		float fadeAfter{ 10.0f };
 
 		bool operator==(const Icon&) const = default;
 	};
@@ -98,6 +110,12 @@ namespace Settings
 		// the Disease 2-6 icons (Icons/Disease N.ini, sType DiseaseRank) the next ones. Off: they
 		// don't exist anywhere, and Disease names the worst with (+N). bOneIconPerDisease.
 		bool        diseaseEach{ false };
+		// The picture each disease shows while One icon per disease is on (GenieA, 2026-11-24: "How
+		// should I assign a specific icon to a particular medical condition?"). Keyed by the disease
+		// spell, "Skyrim.esm|0B8780" (plugin and its own form ID, so ASCII and load order free); the
+		// value is a picture in icons/. A disease with no entry has its own (Needs::DiseaseKinds).
+		// [DiseasePictures] in NeedsWidget_Custom.ini; kept at once, presets never change it.
+		std::map<std::string, std::string> diseaseArt;
 		// The menu offered the style made for the UI mod it found (3.0), once: used or turned down,
 		// it never asks again (bStyleOffered). Presets never change it.
 		bool        styleOffered{ false };
@@ -180,6 +198,9 @@ namespace Settings
 		int   soundFrom{ 0 };         // play a sound when a need reaches this stage or worse; 0 = never (iSoundFrom)
 		int   sound{ 0 };             // which: 0 soft, 1 alert, 2 quest (iSound)
 		bool  stagePips{ false };     // five small pips by each icon, one lit per stage (bStagePips)
+		// 3.1 (GenieA, Skyfoxx94): with One icon per disease, keep each disease in the slot it took
+		// when caught, rather than worst first (bDiseasesInOrderCaught).
+		bool  diseaseOrderCaught{ false };
 		bool  trend{ false };         // a small arrow: getting worse or better (bTrendArrow)
 		// The second row or column (iGroup 1 icons), placed like the first (fLine2PosX/Y).
 		float line2X{ 4.0f };
@@ -233,6 +254,8 @@ namespace Settings
 	bool    SaveShown(Needs::Id a_id);        // keeps that icon's Show this icon now, and leaves every other unsaved change unsaved
 	bool    SaveShowWidget(bool a_show);      // sets Show the widget and keeps it now, the same way (the hotkey and the General page)
 	bool    SaveStyleOffered();               // the UI-mod style offer was answered: kept now, the same way
+	// One disease's picture (every spell of that disease at once); empty = its own. Kept now, the same way.
+	bool    SaveDiseaseArt(const std::vector<std::string>& a_keys, const std::string& a_art);
 	void    ScanPresets();                    // reads the Presets folder again
 	std::vector<Preset> GetPresets();
 	void    ApplyPreset(const Preset& a_preset);  // like moving the sliders: Save makes it stick
@@ -254,6 +277,8 @@ namespace Settings
 	Style   GetStyle();
 	std::array<std::uint32_t, 6> StageColors(ColorScheme a_scheme);  // best to worst; Custom gives the current custom colours
 	std::array<std::uint32_t, 6> StageColors(const General& a_general);
+	// 3.1: that icon's colours, best to worst; empty optional while it follows the General page's.
+	std::optional<std::array<std::uint32_t, 6>> IconColors(const Icon& a_icon, const General& a_general);
 	bool    HasUnsavedChanges();
 
 	// True once after every change, so the HUD layer applies it on its next frame.

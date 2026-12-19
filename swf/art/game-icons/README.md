@@ -31,6 +31,9 @@ page and in the release README.
 | Temperature (extra icon) | `lorc_thermometer-scale.svg` | Lorc | https://game-icons.net/1x1/lorc/thermometer-scale.html |
 | Homesick (extra icon) | `delapouite_house.svg` | Delapouite | https://game-icons.net/1x1/delapouite/house.html |
 | Werewolf (extra icon) | `lorc_werewolf.svg` | Lorc | https://game-icons.net/1x1/lorc/werewolf.html |
+| Teeth (extra icon, 3.1) | `lorc_tooth.svg` | Lorc | https://game-icons.net/1x1/lorc/tooth.html |
+| Skooma (extra icon, 3.1) | `lorc_bottle-vapors.svg` | Lorc | https://game-icons.net/1x1/lorc/bottle-vapors.html |
+| Drunk (extra icon, 3.1) | `lorc_beer-stein.svg` | Lorc | https://game-icons.net/1x1/lorc/beer-stein.html |
 | Hunger: meat (alternative, 3.0) | `lorc_meat.svg` | Lorc | https://game-icons.net/1x1/lorc/meat.html |
 | Hunger: ham shank (alternative, 3.0) | `skoll_ham-shank.svg` | Skoll | https://game-icons.net/1x1/skoll/ham-shank.html |
 | Hunger: roast chicken (alternative, 3.0) | `lorc_roast-chicken.svg` | Lorc | https://game-icons.net/1x1/lorc/roast-chicken.html |
@@ -162,6 +165,12 @@ page and in the release README.
 | Homesick: castle (alternative, 3.0) | `lorc_castle.svg` | Lorc | https://game-icons.net/1x1/lorc/castle.html |
 | Homesick: house keys (alternative, 3.0) | `delapouite_house-keys.svg` | Delapouite | https://game-icons.net/1x1/delapouite/house-keys.html |
 | Homesick: fireplace (alternative, 3.0) | `delapouite_fireplace.svg` | Delapouite | https://game-icons.net/1x1/delapouite/fireplace.html |
+| Teeth: toothbrush (alternative, 3.1) | `caro-asercion_toothbrush.svg` | Caro Asercion | https://game-icons.net/1x1/caro-asercion/toothbrush.html |
+| Skooma: fizzing flask (alternative, 3.1) | `lorc_fizzing-flask.svg` | Lorc | https://game-icons.net/1x1/lorc/fizzing-flask.html |
+| Skooma: bubbling flask (alternative, 3.1) | `lorc_bubbling-flask.svg` | Lorc | https://game-icons.net/1x1/lorc/bubbling-flask.html |
+| Drunk: beer horn (alternative, 3.1) | `delapouite_beer-horn.svg` | Delapouite | https://game-icons.net/1x1/delapouite/beer-horn.html |
+| Drunk: brandy bottle (alternative, 3.1) | `lorc_brandy-bottle.svg` | Lorc | https://game-icons.net/1x1/lorc/brandy-bottle.html |
+| Drunk: wine glass (alternative, 3.1) | `lorc_wine-glass.svg` | Lorc | https://game-icons.net/1x1/lorc/wine-glass.html |
 
 Files are unchanged from https://github.com/game-icons/icons (master, fetched
 2026-10-21; the 3.0 alternatives from master fetched 2026-11-23, listed in `../alternatives.py`). Picked by Tom from candidate sheets in `../../../art-options/` (thirst and wetness
@@ -177,3 +186,6 @@ Claude from `../../../art-options/extra-icons.png`, for Tom to confirm.
 
 The Homesick glyph was fetched from the same repository on 2026-11-22 and picked by Claude
 from Delapouite's house, family house, hut and village, for Tom to confirm.
+
+The Teeth, Skooma and Drunk glyphs and their alternatives were fetched from the same repository
+(raw.githubusercontent.com/game-icons/icons, master) on 2026-12-19 and picked by Claude, for Tom to confirm.

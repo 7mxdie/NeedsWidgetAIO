@@ -29,6 +29,7 @@ namespace Needs
 		constexpr std::string_view SIMPLE_NEEDS = "Super Simple Needs.esp";
 		constexpr std::string_view RND = "RealisticNeedsandDiseases.esp";
 		constexpr std::string_view VITALITY_MODE = "VitalityMode.esp";
+		constexpr std::string_view SUNHELM_WETNESS = "SunHelmBitterChill.esp";  // SunHelm - Wetness Addon (Nexus 202995), ESL-flagged
 		// Frostfall's four ...ReadOnly globals are its own records, but in Update.esm's
 		// form ID space (master index 01 in Frostfall.esp; Update.esm has no such records).
 		constexpr std::string_view UPDATE = "Update.esm";
@@ -432,10 +433,43 @@ namespace Needs
 			std::string name;
 			int         severity{ 1 };
 			const char* source{ "Skyrim" };
+			std::string key;  // the disease spell, SpellKey; empty for a stage only a global gives
 		};
 		std::mutex        sickLock;
 		std::vector<Sick> sick;  // every disease, worst first, from the Disease icon's last read
 		std::array<bool, kCount> perDisease{};  // extra slots fed by DiseaseRank
+		std::array<int, kCount>  diseaseRank{};  // which disease a slot shows, worst = 1; 0 for the rest
+
+		// A disease spell as Settings keeps it: "Skyrim.esm|0B8780", the plugin and the form ID within
+		// it, so it reads the same in any load order and in any language. Empty for a form made in game.
+		std::string SpellKey(const RE::SpellItem* a_spell)
+		{
+			const auto* file = a_spell ? a_spell->GetFile(0) : nullptr;
+			if (!file) {
+				return {};
+			}
+			const auto  id = a_spell->GetFormID();
+			std::string key = std::format("{}|{:06X}", file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
+			for (const auto ch : key) {
+				if (static_cast<unsigned char>(ch) >= 128 || ch == '=' || ch == ';' || ch == '[' || ch == ']') {
+					return {};  // can't be an ini key as is
+				}
+			}
+			return key;
+		}
+
+		// A disease's name without the stage word in front: Survival Mode's "Severe Ataxia" and
+		// Wildlander's "Acute Witbane" are Ataxia and Witbane, so they share one picture.
+		std::string DiseaseBaseName(std::string_view a_name)
+		{
+			constexpr std::array<std::string_view, 6> WORDS{ "Mild ", "Basic ", "Moderate ", "Acute ", "Severe ", "Crippling " };
+			for (const auto word : WORDS) {
+				if (a_name.starts_with(word) && a_name.size() > word.size()) {
+					return std::string(a_name.substr(word.size()));
+				}
+			}
+			return std::string(a_name);
+		}
 
 		Source DiseaseSource()
 		{
@@ -550,7 +584,7 @@ namespace Needs
 							}
 						}
 					}
-					list.push_back({ spell->GetName() ? spell->GetName() : "Diseased", severity, source });
+					list.push_back({ spell->GetName() ? spell->GetName() : "Diseased", severity, source, SpellKey(spell) });
 				}
 				if (iNeedStage && PlayerHas(iNeedSpell) && iNeedStage->value >= 1.0f) {
 					constexpr std::array INEED_SEVERITY{ 0, 1, 3, 4, 5 };  // Mild, Moderate, Severe, Deathly
@@ -579,6 +613,25 @@ namespace Needs
 							list.front().severity = sev;
 							list.front().source = "Realistic Needs and Diseases";
 						}
+					}
+				}
+				// 3.1 (GenieA, Skyfoxx94: one fixed icon per disease, as Disease Widget SKSE does): with
+				// One icon per disease and In the order caught, each disease keeps the slot it took when
+				// it turned up, rather than moving as another gets worse. Its own picture follows it.
+				{
+					static std::vector<std::string> caught;  // read on one thread, as `named` above
+					const auto                      g = Settings::GetGeneral();
+					if (g.diseaseEach && g.diseaseOrderCaught) {
+						const auto id = [](const Sick& a_sick) { return a_sick.key.empty() ? a_sick.name : a_sick.key; };
+						std::erase_if(caught, [&](const std::string& a_id) { return std::ranges::none_of(list, [&](const Sick& a_sick) { return id(a_sick) == a_id; }); });
+						for (const auto& one : list) {
+							if (std::ranges::find(caught, id(one)) == caught.end()) {
+								caught.push_back(id(one));
+							}
+						}
+						std::ranges::stable_sort(list, std::ranges::less{}, [&](const Sick& a_sick) { return std::ranges::find(caught, id(a_sick)) - caught.begin(); });
+					} else {
+						caught.clear();
 					}
 				}
 				const bool           each = Settings::GetGeneral().diseaseEach;
@@ -961,19 +1014,69 @@ namespace Needs
 			return a_watch->answered;
 		}
 
+		// --- SunHelm - Wetness Addon (Nexus 202995, 0.08.01; BF9K, brianadragon) ----------------
+		// SunHelmBitterChill.esp. BitterChillPlayerScript on qBitterChillQuest's PlayerRef alias (0)
+		// keeps _shbc_BodyWetness and _shbc_GearWetness, 0-100, and every tick sets
+		// _shbc_EffectiveWetness to the wetter of skin and worn clothes: that is the one its cold
+		// penalty uses. Its own levels: Damp from 15, Wet from 40, Soaked from 75 (GetWetStage).
+		// _shbc_Enabled is its MCM switch. Auto properties, so the variables are ::Name_var.
+		// Read from 0.08.01's script; not tested in game.
+
+		Source SunHelmWetnessSource(Names a_names)
+		{
+			Source s;
+			s.mod = "SunHelm - Wetness Addon";
+			s.names = a_names;
+			if (!Loaded(SUNHELM_WETNESS)) {
+				return s;
+			}
+			auto* quest = FindQuest("qBitterChillQuest", 0x000800, SUNHELM_WETNESS);
+			if (!quest) {
+				return s;
+			}
+			auto watch = Watch(quest, 0, "BitterChillPlayerScript", { "_shbc_EffectiveWetness", "_shbc_Enabled" });
+			s.installed = true;
+			s.waiting = [watch] { return !Answered(watch); };
+			s.read = [watch](Reading& r, std::string& why, std::string&) {
+				const auto got = Latest(watch);
+				if (got.size() < 2 || !got[0]) {
+					why = "SunHelm - Wetness Addon's script value can't be read yet.";
+					return false;
+				}
+				if (got[1] && *got[1] == 0.0f) {
+					why = "SunHelm - Wetness Addon is switched off in its menu.";
+					return false;
+				}
+				// Its levels 0-3 (dry, damp, wet, soaked) on our 0-5 scale, as Frostfall's.
+				constexpr std::array<float, 3> WET_FROM{ 15.0f, 40.0f, 75.0f };
+				constexpr std::array          WET_STAGE{ 0, 2, 4, 5 };
+				r.value = std::clamp(*got[0], 0.0f, 100.0f);
+				r.max = 100.0f;
+				r.stage = WET_STAGE[StepsReached(r.value, WET_FROM)];
+				r.fraction = r.value / r.max;
+				return true;
+			};
+			return s;
+		}
+
 		// --- Super Simple Needs (Nexus 3892) -----------------------------------------------------
 		// mzin_SSN_PlayerAlias keeps when you last ate and slept (in game days) in private
 		// variables, checked once a game hour: "getting hungry" at 10 h, then the Hungry
 		// ability at 12 h; getting sleepy at 20 h, Sleepy at 24 h. Nothing past that. The hours
 		// come from those variables; if they can't be read, the ability alone gives Hungry or
 		// Sleepy. No on/off switch. Read from 1.00's script; not tested in game.
+		// Simple Needs Expanded (below) has the same plugin name and quest editor ID, so FindQuest's
+		// editor-ID fallback would hand its quest to this reader, which then reads 0 (3.0.0, Nick:
+		// hunger and fatigue at 0%). With Expanded's quest found, this one stays out.
+
+		RE::TESQuest* expandedQuest{ nullptr };  // Simple Needs Expanded's quest; Init finds it before the sources
 
 		Source SimpleNeedsSource(const char* a_variable, const char* a_spellName, RE::FormID a_spell, float a_warn, float a_at, Names a_names)
 		{
 			Source s;
 			s.mod = "Super Simple Needs";
 			s.names = a_names;
-			if (!Loaded(SIMPLE_NEEDS)) {
+			if (!Loaded(SIMPLE_NEEDS) || expandedQuest) {
 				return s;
 			}
 			auto* quest = FindQuest("mzin_SSN_Quest", 0x005901, SIMPLE_NEEDS);
@@ -1006,8 +1109,8 @@ namespace Needs
 
 		// --- Simple Needs Expanded - Eat Sleep Drink Go Home (Nexus 180298) ------------------------
 		// Ships as Super Simple Needs.esp too, ESL-flagged or not (same form IDs), with the same quest,
-		// alias and script names, but its own records: the quest is 000001, so the original's 005901
-		// isn't there and the two never both read. mzin_SSN_PlayerAlias keeps when you last ate,
+		// alias and script names, but its own records: the quest is 000001, not the original's 005901,
+		// and while it's found the original's reader stays out. mzin_SSN_PlayerAlias keeps when you last ate,
 		// drank, slept and were home (LastMealT, LastDrinkT, LastRestT, LastHomeT, in game days),
 		// checked every aaaSSN_UpdateInterval game hours: a warning message from
 		// aaaSSN_HoursToGet<Need>Warning, the penalty ability from aaaSSN_HoursToGet<Need>. Those and
@@ -1015,7 +1118,6 @@ namespace Needs
 		// read live. Homesick is the extra icon in Icons/Homesick.ini (sType SimpleNeedsHome). Read
 		// from 1.0's esp and script; tested in game by its author (Nick, 2026-11-22).
 
-		RE::TESQuest*                expandedQuest{ nullptr };
 		std::shared_ptr<ScriptWatch> expandedWatch;
 		enum ExpandedVariable : std::size_t
 		{
@@ -1933,13 +2035,28 @@ namespace Needs
 						keywords.emplace_back(keyword, v);
 					}
 				}
-				if (effects.empty() && keywords.empty()) {
+				// 3.1: or a global the mod sets while something lasts longer than any one effect
+				// (Skyrim on Skooma's SOS_MidTrip is 1 for the whole trip, its visual effects 60 s each).
+				std::vector<std::pair<RE::TESGlobal*, float>> globals;
+				for (const auto& [id, v] : a_def.globals) {
+					auto* global = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESGlobal>(id, in);
+					logs::info("{}: global {:06X} {}", what, id, global ? "found" : "not found");
+					if (global) {
+						globals.emplace_back(global, v);
+					}
+				}
+				if (effects.empty() && keywords.empty() && globals.empty()) {
 					return s;
 				}
-				value = [effects, keywords](float& v, std::string&) {
+				value = [effects, keywords, globals](float& v, std::string&) {
 					auto* player = RE::PlayerCharacter::GetSingleton();
 					auto* target = player ? player->AsMagicTarget() : nullptr;
 					v = 0.0f;
+					for (const auto& [global, worth] : globals) {
+						if (worth > v && global->value >= 1.0f) {
+							v = worth;
+						}
+					}
 					for (const auto& [effect, worth] : effects) {
 						if (target && worth > v && target->HasMagicEffect(effect)) {
 							v = worth;
@@ -2248,6 +2365,37 @@ namespace Needs
 					}
 					return true;
 				};
+			} else if (a_def.type == "toothbrushes") {
+				// Toothbrushes of Tamriel (Nexus 202111, 1.0.0; RoCCrusader94EU). DC_Core on DC_CoreQuest
+				// (000812) keeps LastBrush (game days) and Decay (sweets eaten since, in days), and after
+				// each sleep counts now - LastBrush + Decay: Sour Breath from SourDays (3), a roll for
+				// Toothache (DC_Toothache 000810, a disease) from AcheDays (7). The reading is those days;
+				// Toothache on the player is the worst stage. Its MCM switch DC_NeglectOn (000811) is the
+				// icon file's sSwitchFormID. Read from 1.0.0's DC_Core.psc.
+				auto* quest = FindQuest("DC_CoreQuest", 0x000812, in);
+				auto* ache = FindSpell("DC_Toothache", 0x000810, in);
+				if (!quest) {
+					return s;
+				}
+				auto watch = Watch(quest, -1, "DC_Core", { "LastBrush", "Decay" });
+				s.waiting = [watch] { return !Answered(watch); };
+				value = [watch, ache, mod = a_def.mod](float& v, std::string& why) {
+					const auto  got = Latest(watch);
+					const auto* calendar = RE::Calendar::GetSingleton();
+					if (got.size() < 2 || !got[0] || !calendar) {
+						why = std::format("{}'s script value can't be read yet.", mod);
+						return false;
+					}
+					if (*got[0] <= 0.0f) {
+						why = std::format("{} starts counting after your first brush or sleep.", mod);
+						return false;
+					}
+					v = (std::max)(calendar->GetCurrentGameTime() - *got[0] + got[1].value_or(0.0f), 0.0f);
+					if (PlayerHas(ache)) {
+						v = (std::max)(v, 7.0f);
+					}
+					return true;
+				};
 			} else if (a_def.type == "wounds") {
 				auto wounds = WoundsValue(in);
 				if (!wounds) {
@@ -2487,17 +2635,22 @@ namespace Needs
 		};
 		sources[kWetness] = {
 			FrostfallSource(wetness, true, { "Dry", "Dry", "Damp", "Damp", "Wet", "Drenched" }),
+			SunHelmWetnessSource({ "Dry", "Dry", "Damp", "Damp", "Wet", "Soaked" }),
 		};
 		sources[kStress] = { StressSource(), DrinkItOffSource() };
 		sources[kDirt] = { DirtAndBloodSource(), BathingSource(), KeepItCleanSource() };
 		sources[kEncumbrance] = { EncumbranceSource() };
 		sources[kVitality] = { LastSeedVitalitySource() };
 		sources[kDisease] = { DiseaseSource() };
+		diseaseRank[kDisease] = 1;
 		for (std::uint32_t id = kBuiltInCount; id < kCount; ++id) {
 			if (const auto* icon = Extras::Get(static_cast<Id>(id))) {
 				for (const auto& def : icon->sources) {
 					sources[id].push_back(ExtraSource(*icon, def));
 					perDisease[id] = perDisease[id] || def.type == "diseaserank";
+					if (def.type == "diseaserank" && diseaseRank[id] == 0) {
+						diseaseRank[id] = def.rank;
+					}
 				}
 			}
 		}
@@ -2633,8 +2786,87 @@ namespace Needs
 		return extra ? extra->art : std::string();
 	}
 
+	std::vector<DiseaseKind> DiseaseKinds()
+	{
+		// Every disease in the load order, once (the forms don't change after loading). Grouped by
+		// name without the stage word; in load order each gets the next of the disease pictures as
+		// its own, so the game's own diseases all look different out of the box.
+		static std::once_flag           once;
+		static std::vector<DiseaseKind> kinds;
+		std::call_once(once, [] {
+			constexpr std::array OWN{ "disease", "disease_virus", "disease_vomiting", "disease_poison-cloud", "disease_goo-skull",
+				"disease_poison-gas", "disease_leaky-skull", "disease_poison-bottle", "disease_skull-with-syringe" };
+			std::vector<DiseaseKind> found;
+			if (auto* data = RE::TESDataHandler::GetSingleton()) {
+				for (auto* spell : data->GetFormArray<RE::SpellItem>()) {
+					if (!spell || spell->GetSpellType() != RE::MagicSystem::SpellType::kDisease) {
+						continue;
+					}
+					const std::string_view name = spell->GetName() ? spell->GetName() : "";
+					auto                   key = SpellKey(spell);
+					if (name.empty() || key.empty()) {
+						continue;
+					}
+					auto base = DiseaseBaseName(name);
+					auto kind = std::ranges::find(found, base, &DiseaseKind::name);
+					if (kind == found.end()) {
+						found.push_back({ std::move(base), {}, OWN[found.size() % OWN.size()] });
+						kind = std::prev(found.end());
+					}
+					kind->keys.push_back(std::move(key));
+				}
+			}
+			std::ranges::sort(found, [](const DiseaseKind& a, const DiseaseKind& b) { return _stricmp(a.name.c_str(), b.name.c_str()) < 0; });
+			logs::info("{} disease(s) in the load order, each with its own picture", found.size());
+			kinds = std::move(found);
+		});
+		return kinds;
+	}
+
+	std::string DiseaseArt(const std::string& a_key)
+	{
+		if (a_key.empty()) {
+			return {};
+		}
+		const auto g = Settings::GetGeneral();
+		if (const auto it = g.diseaseArt.find(a_key); it != g.diseaseArt.end()) {
+			return it->second;
+		}
+		for (const auto& kind : DiseaseKinds()) {
+			if (std::ranges::find(kind.keys, a_key) != kind.keys.end()) {
+				// One picked for another spell of the same disease (a stage added by a mod since).
+				for (const auto& other : kind.keys) {
+					if (const auto it = g.diseaseArt.find(other); it != g.diseaseArt.end()) {
+						return it->second;
+					}
+				}
+				return kind.art;
+			}
+		}
+		return {};
+	}
+
+	bool ShowsDisease(Id a_id)
+	{
+		return a_id < kCount && diseaseRank[a_id] > 0 && Settings::GetGeneral().diseaseEach;
+	}
+
 	std::string Art(Id a_id)
 	{
+		// One icon per disease: the picture follows the disease the slot shows (GenieA).
+		if (ShowsDisease(a_id)) {
+			std::string key;
+			{
+				std::scoped_lock l(sickLock);
+				const auto       rank = static_cast<std::size_t>(diseaseRank[a_id]);
+				if (sick.size() >= rank) {
+					key = sick[rank - 1].key;
+				}
+			}
+			if (auto art = DiseaseArt(key); !art.empty()) {
+				return art;
+			}
+		}
 		auto own = a_id < kCount ? Settings::Get(a_id).art : std::string();
 		return own.empty() ? DefaultArt(a_id) : own;
 	}

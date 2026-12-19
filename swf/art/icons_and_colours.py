@@ -24,7 +24,8 @@ NEEDS = [("hunger", "Hunger"), ("thirst", "Thirst"), ("cold", "Cold"), ("wetness
          ("light", "Light Level"), ("magicdebuffs", "Magic Debuffs"), ("vampire", "Vampire"), ("lute", "Bard - Lute"),
          ("flute", "Bard - Flute"), ("drum", "Bard - Drum"), ("strength", "Strength"), ("agility", "Agility"), ("intelligence", "Intelligence"), ("temperature", "Temperature"), ("werewolf", "Werewolf"), ("homesick", "Homesick")]
 SCHEMES = [("Bone to red", [0xECE9E2, 0xE8DDB0, 0xE8C870, 0xE8A060, 0xD9503F, 0xFF2E1F]),
-           ("Green to red", [0x6FBF5A, 0xA9C94E, 0xE3C94A, 0xE8A060, 0xD9503F, 0xFF2E1F])]
+           ("Green to red", [0x6FBF5A, 0xA9C94E, 0xE3C94A, 0xE8A060, 0xD9503F, 0xFF2E1F]),
+           ("Blue to orange", [0xE9F0F6, 0xA9D1F0, 0x56B4E9, 0xF0C060, 0xE69F00, 0xFF6A00])]  # 3.0, colour-blind
 FILL = [0.10, 0.28, 0.46, 0.64, 0.82, 1.0]
 U = 8  # pixels per widget unit in the tiles
 
@@ -65,13 +66,14 @@ def main():
     K = 2  # drawn at 2x, then halved
     # 1080 high fitted the first 14 rows; more rows make it taller (2.6.0: 19).
     H = max(1080, 160 + (len(NEEDS) - 1) * 66 + 70)
-    sheet = Image.new("RGBA", (1920 * K, H * K), (0, 0, 0, 255))
+    W = 2400  # 3.0: three colour sets
+    sheet = Image.new("RGBA", (W * K, H * K), (0, 0, 0, 255))
     d = ImageDraw.Draw(sheet)
     name_font = ImageFont.truetype(GEORGIA, 27 * K)
     head_font = ImageFont.truetype(GEORGIA, 44 * K)
     small_font = ImageFont.truetype(GEORGIA, 24 * K)
     ICON, STEP, ROW = 60 * K, 104 * K, 66 * K
-    GROUP_X = [470 * K, 1180 * K]
+    GROUP_X = [470 * K, 1110 * K, 1750 * K]
     TOP = 160 * K
     for gi, (title, colors) in enumerate(SCHEMES):
         x0 = GROUP_X[gi]
@@ -85,7 +87,7 @@ def main():
                 sheet.alpha_composite(im, (int(x0 + s * STEP - ICON / 2), int(cy - ICON / 2)))
     for ri, (n, label) in enumerate(NEEDS):
         d.text((400 * K, TOP + ri * ROW), label, font=name_font, fill="white", anchor="rm")
-    sheet.convert("RGB").resize((1920, H), Image.LANCZOS).save(OUT)
+    sheet.convert("RGB").resize((W, H), Image.LANCZOS).save(OUT)
     print(OUT)
 
 

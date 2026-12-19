@@ -64,8 +64,13 @@ SHAPE_EXPECT = [
     "NWPROBE callout on=true text=Famished color=ffffff edge=0 above=true top=true",
     "NWPROBE peek on=true lines=Hunger: Peckish/Cold: Warm third=false box=true",
     "NWPROBE peek off=false first=false",
+    # 3.1: per-icon colours (0x336699 at stage 2; icon 1, at stage 3, keeps the scheme's 0xFF6633) and per-icon fade.
+    "NWPROBE own colours art=20,40,60 other=100,40,20",
+    "NWPROBE own colours off art=100,100,100",
+    "NWPROBE icon fade alpha=20 rebased=25 back=100",
     "NWPROBE flash soft peak=true",
     "NWPROBE callout over on=false",
+    "NWPROBE icon fade timed alpha=50",
 ]
 
 

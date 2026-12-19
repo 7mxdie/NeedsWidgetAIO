@@ -83,6 +83,17 @@ namespace Needs
 	std::string DefaultArt(Id a_id);
 	// The picture it shows now: the player's sArt, else DefaultArt.
 	std::string Art(Id a_id);  // the stage names of the mod feeding it now (or the first installed)
+	// One icon per disease (GenieA, 2026-11-24): each disease has its own picture, and a slot showing
+	// one shows its picture. A kind is one disease by name, all its stage spells together.
+	struct DiseaseKind
+	{
+		std::string              name;  // without the stage word ("Ataxia" for "Severe Ataxia")
+		std::vector<std::string> keys;  // its spells, "Plugin.esp|0B8780", as Settings keeps them
+		std::string              art;   // its own picture, unless the player picks another
+	};
+	std::vector<DiseaseKind> DiseaseKinds();  // every disease in the load order, A to Z
+	std::string DiseaseArt(const std::string& a_key);  // the picture for that disease spell now; "" if unknown
+	bool        ShowsDisease(Id a_id);  // One icon per disease is on and this slot (Disease, Disease 2-6) shows one
 	int         HideFrom(Id a_id);     // iHideFrom: the stage its own checkbox hides from, -1 if it has none
 	std::string HideFromText(Id a_id);
 }

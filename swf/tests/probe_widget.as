@@ -271,6 +271,20 @@ function stepExtras3()
 	trace("NWPROBE peek on=" + w.peek._visible + " lines=" + w.peek.line0.text + "/" + w.peek.line1.text + " third=" + w.peek.line2._visible + " box=" + (w.peek._width > 40));
 	w.setPeek("");
 	trace("NWPROBE peek off=" + w.peek._visible + " first=" + w.peek.line0._visible);
+	// 3.1: an icon's own colours (stage 2 here), then back to the scheme's.
+	w.setIconColors(0, true, 0x000000, 0x000000, 0x336699, 0x000000, 0x000000, 0x000000);
+	trace("NWPROBE own colours art=" + tintOf(c.art) + " other=" + tintOf(w.icons[1].clip.art));
+	w.setIconColors(0, false, 0, 0, 0, 0, 0, 0);
+	trace("NWPROBE own colours off art=" + tintOf(c.art));
+	// 3.1: one icon's fade, on top of its own opacity, kept when the layout is sent again.
+	w.setLayout(0, 50, 50, 100, 80, false);
+	w.setIconFade(0, 25, 0);
+	var faded = Math.round(c._alpha);
+	w.setLayout(0, 50, 50, 100, 100, false);
+	var rebased = Math.round(c._alpha);
+	w.setIconFade(0, 100, 0);
+	trace("NWPROBE icon fade alpha=" + faded + " rebased=" + rebased + " back=" + Math.round(c._alpha));
+	w.setIconFade(0, 50, 100);
 	w.flash(0, 1);
 	var peak = 0;
 	everyFrame(3, function()
@@ -284,6 +298,7 @@ function stepExtras3()
 		}, function()
 		{
 			trace("NWPROBE callout over on=" + cg._visible);
+			trace("NWPROBE icon fade timed alpha=" + Math.round(c._alpha));
 			trace("NWPROBE done");
 		});
 	});

@@ -157,6 +157,13 @@ namespace Settings
 			i.fineUpTo = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iFineUpTo", static_cast<float>(a_fallback.fineUpTo))), -1, 5);
 			i.where = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iWhere", static_cast<float>(a_fallback.where))), 0, 2);
 			i.group = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iGroup", static_cast<float>(a_fallback.group))), 0, 1);
+			i.colors = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iColors", static_cast<float>(a_fallback.colors))), -1, 4);
+			for (std::size_t k = 0; k < i.ownColors.size(); ++k) {
+				i.ownColors[k] = ReadColor(a_file, section, std::format(L"sStage{}Color", k).c_str(), a_fallback.ownColors[k]);
+			}
+			i.fadeStill = ReadBool(a_file, section, L"bFadeStill", a_fallback.fadeStill);
+			i.fadeTo = std::clamp(ReadFloat(a_file, section, L"fFadeTo", a_fallback.fadeTo), 0.0f, 100.0f);
+			i.fadeAfter = std::clamp(ReadFloat(a_file, section, L"fFadeAfter", a_fallback.fadeAfter), 1.0f, 600.0f);
 			i.art = a_fallback.art;
 			if (const auto s = ReadString(a_file, section, L"sArt"); !s.empty()) {
 				i.art.clear();
@@ -285,7 +292,51 @@ namespace Settings
 		{
 			General g;
 			g.showWidget = ReadBool(a_file, L"General", L"bShowWidget", a_fallback.showWidget);
+			g.diseaseOrderCaught = ReadBool(a_file, L"General", L"bDiseasesInOrderCaught", a_fallback.diseaseOrderCaught);
 			g.diseaseEach = ReadBool(a_file, L"General", L"bOneIconPerDisease", a_fallback.diseaseEach);
+			g.diseaseArt = a_fallback.diseaseArt;
+			{
+				// key=value pairs, each ending in a nul, the list in two (GetPrivateProfileSection).
+				std::vector<wchar_t> buf(32767);
+				const auto           n = GetPrivateProfileSectionW(L"DiseasePictures", buf.data(), static_cast<DWORD>(buf.size()), a_file.c_str());
+				for (std::size_t at = 0; at < n && buf[at];) {
+					const std::wstring line(buf.data() + at);
+					at += line.size() + 1;
+					const auto eq = line.find(L'=');
+					if (eq == std::wstring::npos || line.starts_with(L";")) {
+						continue;
+					}
+					const auto ascii = [](std::wstring_view a_text) {
+						std::string out;
+						for (const auto ch : a_text) {
+							out += static_cast<char>(ch < 128 ? ch : '_');
+						}
+						while (!out.empty() && std::isspace(static_cast<unsigned char>(out.back()))) {
+							out.pop_back();
+						}
+						while (!out.empty() && std::isspace(static_cast<unsigned char>(out.front()))) {
+							out.erase(0, 1);
+						}
+						return out;
+					};
+					const auto key = ascii(std::wstring_view(line).substr(0, eq));
+					auto       value = ascii(std::wstring_view(line).substr(eq + 1));
+					if (const auto semicolon = value.find(';'); semicolon != std::string::npos) {
+						value.erase(semicolon);
+						while (!value.empty() && std::isspace(static_cast<unsigned char>(value.back()))) {
+							value.pop_back();
+						}
+					}
+					if (key.empty()) {
+						continue;
+					}
+					if (value.empty() || value == "-") {
+						g.diseaseArt.erase(key);
+					} else {
+						g.diseaseArt[key] = value;
+					}
+				}
+			}
 			g.styleOffered = ReadBool(a_file, L"General", L"bStyleOffered", a_fallback.styleOffered);
 			const auto look = static_cast<int>(ReadFloat(a_file, L"General", L"iLook", static_cast<float>(a_fallback.look)));
 			g.look = static_cast<Look>(std::clamp(look, 0, 3));
@@ -484,6 +535,9 @@ namespace Settings
 		{
 			Write(a_file, L"General", L"bShowWidget", a_g.showWidget ? L"1" : L"0");
 			Write(a_file, L"General", L"bOneIconPerDisease", a_g.diseaseEach ? L"1" : L"0");
+			for (const auto& [key, art] : a_g.diseaseArt) {
+				Write(a_file, L"DiseasePictures", Wide(key).c_str(), Wide(art));
+			}
 			Write(a_file, L"General", L"bStyleOffered", a_g.styleOffered ? L"1" : L"0");
 			Write(a_file, L"General", L"iLook", std::to_wstring(static_cast<int>(a_g.look)));
 			Write(a_file, L"General", L"sStyle", a_g.style.empty() ? std::wstring(L"-") : Wide(a_g.style));
@@ -532,6 +586,7 @@ namespace Settings
 			Write(a_file, L"General", L"iSoundFrom", std::to_wstring(a_g.soundFrom));
 			Write(a_file, L"General", L"iSound", std::to_wstring(a_g.sound));
 			Write(a_file, L"General", L"bStagePips", a_g.stagePips ? L"1" : L"0");
+			Write(a_file, L"General", L"bDiseasesInOrderCaught", a_g.diseaseOrderCaught ? L"1" : L"0");
 			Write(a_file, L"General", L"bTrendArrow", a_g.trend ? L"1" : L"0");
 			Write(a_file, L"General", L"fLine2PosX", Number(a_g.line2X));
 			Write(a_file, L"General", L"fLine2PosY", Number(a_g.line2Y));
@@ -560,6 +615,13 @@ namespace Settings
 			Write(a_file, section, L"sArt", a_i.art.empty() ? std::wstring(L"-") : Wide(a_i.art));
 			Write(a_file, section, L"iWhere", std::to_wstring(a_i.where));
 			Write(a_file, section, L"iGroup", std::to_wstring(a_i.group));
+			Write(a_file, section, L"iColors", std::to_wstring(a_i.colors));
+			for (std::size_t k = 0; k < a_i.ownColors.size(); ++k) {
+				Write(a_file, section, std::format(L"sStage{}Color", k).c_str(), Hex(a_i.ownColors[k]));
+			}
+			Write(a_file, section, L"bFadeStill", a_i.fadeStill ? L"1" : L"0");
+			Write(a_file, section, L"fFadeTo", Number(a_i.fadeTo));
+			Write(a_file, section, L"fFadeAfter", Number(a_i.fadeAfter));
 		}
 
 		std::string Utf8(const std::wstring& a_text)
@@ -580,6 +642,7 @@ namespace Settings
 		{
 			a_general.showWidget = a_keep.showWidget;
 			a_general.diseaseEach = a_keep.diseaseEach;
+			a_general.diseaseArt = a_keep.diseaseArt;
 			a_general.styleOffered = a_keep.styleOffered;
 			return a_general;
 		}
@@ -762,6 +825,33 @@ namespace Settings
 		return written;
 	}
 
+	bool SaveDiseaseArt(const std::vector<std::string>& a_keys, const std::string& a_art)
+	{
+		std::scoped_lock l(lock);
+		const auto set = [&](General& a_g) {
+			for (const auto& key : a_keys) {
+				if (a_art.empty()) {
+					a_g.diseaseArt.erase(key);
+				} else {
+					a_g.diseaseArt[key] = a_art;
+				}
+			}
+		};
+		set(currentGeneral);
+		const auto liveIcons = current;
+		const auto liveGeneral = currentGeneral;
+		current = saved;
+		currentGeneral = savedGeneral;
+		set(currentGeneral);
+		const bool written = SaveLocked();
+		current = liveIcons;
+		currentGeneral = liveGeneral;
+		dirty = true;
+		logs::info("disease picture {} for {} ({} spell(s)){}", a_art.empty() ? "back to its own" : a_art,
+			a_keys.empty() ? "nothing" : a_keys.front(), a_keys.size(), written ? "" : " (could not save it)");
+		return written;
+	}
+
 	void ScanPresets()
 	{
 		std::scoped_lock l(lock);
@@ -940,7 +1030,9 @@ namespace Settings
 	void RestoreGeneralDefaults()
 	{
 		std::scoped_lock l(lock);
+		auto keep = std::move(currentGeneral.diseaseArt);  // not on the General page
 		currentGeneral = defaultGeneral;
+		currentGeneral.diseaseArt = std::move(keep);
 		dirty = true;
 	}
 
@@ -1019,6 +1111,19 @@ namespace Settings
 			return picked->colors;
 		}
 		return StageColors(a_general.colors == ColorScheme::kStyle ? ColorScheme::kBoneToRed : a_general.colors);
+	}
+
+	std::optional<std::array<std::uint32_t, 6>> IconColors(const Icon& a_icon, const General& a_general)
+	{
+		if (a_icon.colors < 0) {
+			return std::nullopt;
+		}
+		if (a_icon.colors == static_cast<int>(ColorScheme::kCustom)) {
+			return a_icon.ownColors;
+		}
+		auto g = a_general;
+		g.colors = static_cast<ColorScheme>(a_icon.colors);
+		return StageColors(g);
 	}
 
 	bool HasUnsavedChanges()

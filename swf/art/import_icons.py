@@ -53,6 +53,9 @@ ICONS = {
     "agility": "lorc_sprint",
     "intelligence": "lorc_brain",
     "homesick": "delapouite_house",      # Claude, 2026-11-22 (Simple Needs Expanded), for Tom to confirm
+    "teeth": "lorc_tooth",               # Claude, 2026-12-19 (Toothbrushes of Tamriel, RoCCrusader94EU), for Tom to confirm
+    "skooma": "lorc_bottle-vapors",      # Claude, 2026-12-19 (Skyrim on Skooma, renatornt2821), for Tom to confirm
+    "drunk": "lorc_beer-stein",          # Claude, 2026-12-19 (Animated Inebriation, renatornt2821), for Tom to confirm
     "magicdebuffs": "lorc_cursed-star",  # Claude, 2026-10-27 (CenteredSword, Rogues 'n Raiders)  # Claude, 2026-10-27 (Raynor1511), for Tom to confirm
 }
 # 3.0: the alternative pictures players can pick for any icon (alternatives.py).

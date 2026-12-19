@@ -478,9 +478,15 @@ bool HudLayer::SendLayout(Needs::Id a_id)
 		std::tie(dy, dx) = LineOffset(a_id, g);
 	}
 	const float opacity = preview[a_id] ? i.opacity * PREVIEW_OPACITY : i.opacity;
+	// 3.1: the icon's own colours, or back to the scheme's (sent with the layout, which follows every settings change).
+	const auto own = Settings::IconColors(i, g);
+	const auto c = own.value_or(std::array<std::uint32_t, 6>{});
 	return Call("_root.setLayout", { RE::GFxValue(static_cast<double>(a_id)), RE::GFxValue(x), RE::GFxValue(y),
 		RE::GFxValue(size), RE::GFxValue(opacity), RE::GFxValue(i.showNumber), RE::GFxValue(dx), RE::GFxValue(dy),
-		RE::GFxValue(i.numberX), RE::GFxValue(i.numberY) });
+		RE::GFxValue(i.numberX), RE::GFxValue(i.numberY) }) &&
+	       Call("_root.setIconColors", { RE::GFxValue(static_cast<double>(a_id)), RE::GFxValue(own.has_value()),
+		RE::GFxValue(static_cast<double>(c[0])), RE::GFxValue(static_cast<double>(c[1])), RE::GFxValue(static_cast<double>(c[2])),
+		RE::GFxValue(static_cast<double>(c[3])), RE::GFxValue(static_cast<double>(c[4])), RE::GFxValue(static_cast<double>(c[5])) });
 }
 
 void HudLayer::AdvanceMovie(float a_interval, std::uint32_t a_currentTime)
@@ -733,6 +739,25 @@ void HudLayer::AdvanceMovie(float a_interval, std::uint32_t a_currentTime)
 		}
 		if (trend != trendSent[id] && Call("_root.setTrend", { RE::GFxValue(static_cast<double>(id)), RE::GFxValue(trend) })) {
 			trendSent[id] = trend;
+		}
+		// 3.1 Fade when still (PreeminentMethEffigy): once this icon's reading hasn't moved for its
+		// own fFadeAfter seconds it fades to fFadeTo; any move (or a new stage) brings it back. A
+		// settings page open, peeking, or Keep bad needs showing at the bad stages hold it up.
+		{
+			const float v = r.available ? s.fraction + static_cast<float>(s.stage) * 10.0f : -1.0f;
+			if (!stillKnown[id] || v != stillValue[id]) {
+				stillKnown[id] = true;
+				stillValue[id] = v;
+				stillAt[id] = clock;
+			}
+			float target = 100.0f;
+			if (icon.fadeStill && !editing && !peeking && clock - stillAt[id] > icon.fadeAfter && !(general0.keepBad && s.stage >= BAD_STAGE)) {
+				target = icon.fadeTo;
+			}
+			if (target != iconFadeSent[id] && Call("_root.setIconFade", { RE::GFxValue(static_cast<double>(id)), RE::GFxValue(target),
+											  RE::GFxValue(target > iconFadeSent[id] ? FADE_IN_MS : FADE_OUT_MS) })) {
+				iconFadeSent[id] = target;
+			}
 		}
 	}
 

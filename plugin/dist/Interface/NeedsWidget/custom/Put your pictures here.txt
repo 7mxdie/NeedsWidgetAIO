@@ -1,0 +1,11 @@
+Needs Widget AIO: your own pictures
+
+Put PNG pictures in this folder (JPG, BMP, GIF and TIFF work too). Each one shows in
+every icon's Picture list, on the Icons page, under Custom. New ones show after a
+restart, or press Look again next to the Picture list.
+
+White pictures on a clear background work best: the widget tints them by stage like
+its own. Square is best; anything else is fitted into a square. Big pictures are
+scaled down to 128 pixels, as the icon is small on screen anyway.
+
+The widget writes each one to Interface/NeedsWidget/icons/custom_<name>.swf.
