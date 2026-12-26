@@ -82,6 +82,7 @@ namespace PinnedItems
 				return Bit(kPoisons);
 			}
 			std::uint32_t kinds = 0;
+			std::uint32_t scripted = 0;  // restores of size 0: only a label, unless a script does the healing
 			bool          script = false;
 			bool          blood = a_item == bloodPotion;
 			for (const auto* effect : a_item->effects) {
@@ -99,10 +100,14 @@ namespace PinnedItems
 				}
 				const bool dual = type == Archetype::kDualValueModifier;
 				if ((type != Archetype::kValueModifier && type != Archetype::kPeakValueModifier && !dual) ||
-					base->data.flags.any(EffectFlag::kDetrimental) || effect->effectItem.magnitude <= 0.0f) {
+					base->data.flags.any(EffectFlag::kDetrimental)) {
 					continue;
 				}
 				const bool recovers = base->data.flags.any(EffectFlag::kRecover);
+				if (effect->effectItem.magnitude <= 0.0f) {
+					scripted |= recovers ? 0u : RestoreBit(base->data.primaryAV);
+					continue;
+				}
 				for (const auto av : { base->data.primaryAV, dual ? base->data.secondaryAV : AV::kNone }) {
 					if (av == AV::kNone) {
 						continue;
@@ -116,11 +121,16 @@ namespace PinnedItems
 					}
 				}
 			}
+			// GORE's Healing Flask heals by script and carries Restore Health at size 0 (seen in game 2026-12-26).
+			if (script) {
+				kinds |= scripted;
+			}
 			// A mod's blood with an effect of its own: only the name gives it away.
 			if (!blood && a_item != falmerBlood && (script || (kinds & Bit(kHealth)))) {
 				std::string name = a_item->GetFullName() ? a_item->GetFullName() : "";
 				std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c); });
-				blood = name.find("blood") != std::string::npos;
+				// Not Falmer Blood Elixir: other mods carry copies of the quest item (seen in game 2026-12-26).
+				blood = name.find("blood") != std::string::npos && name.find("falmer") == std::string::npos;
 			}
 			if (blood) {
 				return kinds | Bit(kBlood);

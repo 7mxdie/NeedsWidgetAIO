@@ -391,27 +391,48 @@ function setNumbers(sizePct, tint, dx, edge, align, font)
 	}
 }
 
-// The dark edge: four black copies of the number behind it, nudged diagonally by a
-// sixteenth of the text's size, so it reads over anything. Filters would be neater,
-// but plain text fields draw the same in every Scaleform build.
-function syncEdge(i)
+// The dark edge round a text: eight black copies behind it, all round it and close enough that
+// nothing shows between them and the letters (3.2: the four further out left gaps, Tom).
+// Filters would be neater, but plain text fields draw the same in every Scaleform build.
+function makeEdge(clip, depth, format, w, h)
 {
-	var o = icons[i];
-	var l = o.clip.label;
-	var k = numberStyle.size / 100;
-	for (var e = 0; e < 4; e++)
+	var g = clip.createEmptyMovieClip("edge", depth);
+	for (var e = 0; e < EDGE_X.length; e++)
 	{
-		var t = o.clip["edge" + e];
-		t._x = l._x + EDGE_X[e] * k;
-		t._y = l._y + EDGE_Y[e] * k;
+		g.createTextField("t" + e, e + 1, EDGE_X[e], EDGE_Y[e], w, h);
+		var t = g["t" + e];
+		t.embedFonts = true;
+		t.selectable = false;
+		t.setNewTextFormat(format);
+		t.textColor = 0x000000;
+		t.text = "";
+	}
+}
+
+// Puts the edge g behind the text field l; k is that text's scale.
+function setEdge(g, l, k, format)
+{
+	g._x = l._x;
+	g._y = l._y;
+	for (var e = 0; e < EDGE_X.length; e++)
+	{
+		var t = g["t" + e];
+		t._x = EDGE_X[e] * k;
+		t._y = EDGE_Y[e] * k;
 		t._width = l._width;
 		t._height = l._height;
-		t.setNewTextFormat(labelFormat);
-		t.setTextFormat(labelFormat);
+		t.setNewTextFormat(format);
+		t.setTextFormat(format);
 		t.text = l.text;
 		t.textColor = 0x000000;
-		t._visible = l._visible && numberStyle.edge;
 	}
+}
+
+function syncEdge(i)
+{
+	var c = icons[i].clip;
+	setEdge(c.edge, c.label, numberStyle.size / 100, labelFormat);
+	c.edge._visible = c.label._visible && numberStyle.edge;
 }
 
 function placeClip(i, art)
@@ -707,24 +728,22 @@ function loadPin(i, kind, file, attempt)
 	loader.loadClip(path, target);
 }
 
-// The number and its dark edge, four black copies as on the icons.
+// The number and its dark edge, as on the icons.
 function placePinText(i)
 {
 	var p = pins[i];
 	var k = pinLook.numberSize / 100;
 	var x = pinLook.align == 1 ? pinLook.textX : (pinLook.align == 2 ? pinLook.textX - LABEL_W * k : pinLook.textX - LABEL_W * k / 2);
-	for (var e = 0; e < 5; e++)
-	{
-		var t = p.clip["t" + e];
-		t._x = x + (e < 4 ? EDGE_X[e] * k : 0);
-		t._y = pinLook.textY + (e < 4 ? EDGE_Y[e] * k : 0);
-		t._width = LABEL_W * k;
-		t._height = LABEL_H * k;
-		t.setNewTextFormat(pinFormat);
-		t.setTextFormat(pinFormat);
-		t.text = p.text;
-		t.textColor = e < 4 ? 0x000000 : p.textColor;
-	}
+	var l = p.clip.label;
+	l._x = x;
+	l._y = pinLook.textY;
+	l._width = LABEL_W * k;
+	l._height = LABEL_H * k;
+	l.setNewTextFormat(pinFormat);
+	l.setTextFormat(pinFormat);
+	l.text = p.text;
+	l.textColor = p.textColor;
+	setEdge(p.clip.edge, l, k, pinFormat);
 }
 
 // x, y: the row's fixed point, percent of the visible screen. align: 0 the number is centred on
@@ -917,13 +936,10 @@ function callout(i, text, ms, side)
 	var g = calls["call" + i];
 	var a = visibleArea();
 	var half = 32 * o.clip._xscale / 100;
-	for (var e = 0; e < 5; e++)
-	{
-		var t = g["t" + e];
-		t.text = text;
-		t.textColor = e < 4 ? 0x000000 : iconColor(o);
-	}
-	var w = g.t4.textWidth + 6;
+	g.label.text = text;
+	g.label.textColor = iconColor(o);
+	setEdge(g.edge, g.label, 1, callFormat);
+	var w = g.label.textWidth + 6;
 	var gx = o.clip._x - w / 2;
 	var gy = o.clip._y - half - 26;
 	if (gy < a.y + 2)
@@ -1235,8 +1251,9 @@ var LABEL_X = -120;  // wide enough for a stage name like Severely Dehydrated
 var LABEL_W = 240;
 var LABEL_H = 24;
 var numberStyle = {size: 100, tint: false, dx: 0, edge: true, left: LABEL_X};
-var EDGE_X = [-1, 1, -1, 1];
-var EDGE_Y = [-1, -1, 1, 1];
+// Where the dark edge's copies sit, in units of a sixteenth of the text's size.
+var EDGE_X = [-0.8, 0.8, 0, 0, -0.6, 0.6, -0.6, 0.6];
+var EDGE_Y = [0, 0, -0.8, 0.8, -0.6, -0.6, 0.6, 0.6];
 var labelFormat = new TextFormat();
 labelFormat.font = "$EverywhereMediumFont";
 labelFormat.size = LABEL_SIZE;
@@ -1256,17 +1273,8 @@ for (var n = 0; n < ICON_COUNT; n++)
 	clip.createEmptyMovieClip("meter", 2);
 	clip.createEmptyMovieClip("art2", 11);
 	clip.createEmptyMovieClip("art2Mask", 13);
-	for (var e = 0; e < 4; e++)
-	{
-		clip.createTextField("edge" + e, 4 + e, LABEL_X + EDGE_X[e], 31 + EDGE_Y[e], LABEL_W, LABEL_H);
-		var t = clip["edge" + e];
-		t.embedFonts = true;
-		t.selectable = false;
-		t.setNewTextFormat(labelFormat);
-		t.textColor = 0x000000;
-		t.text = "";
-		t._visible = false;
-	}
+	makeEdge(clip, 4, labelFormat, LABEL_W, LABEL_H);
+	clip.edge._visible = false;
 	clip.createEmptyMovieClip("pips", 14);
 	clip.createEmptyMovieClip("trend", 15);
 	clip.createTextField("label", 8, LABEL_X, 31, LABEL_W, LABEL_H);
@@ -1283,15 +1291,12 @@ var calls = needs.createEmptyMovieClip("calls", 99);
 for (var q = 0; q < ICON_COUNT; q++)
 {
 	var cg = calls.createEmptyMovieClip("call" + q, q + 1);
-	for (var ce = 0; ce < 5; ce++)
-	{
-		cg.createTextField("t" + ce, ce + 1, ce < 4 ? EDGE_X[ce] : 0, ce < 4 ? EDGE_Y[ce] : 0, 400, 24);
-		var ct = cg["t" + ce];
-		ct.embedFonts = true;
-		ct.selectable = false;
-		ct.setNewTextFormat(callFormat);
-		ct.text = "";
-	}
+	makeEdge(cg, 1, callFormat, 400, 24);
+	cg.createTextField("label", 2, 0, 0, 400, 24);
+	cg.label.embedFonts = true;
+	cg.label.selectable = false;
+	cg.label.setNewTextFormat(callFormat);
+	cg.label.text = "";
 	cg._visible = false;
 }
 var PEEK_MAX = 18;
@@ -1326,15 +1331,12 @@ var pins = [];
 for (var pk = 0; pk < PIN_COUNT; pk++)
 {
 	var pc = pinned.createEmptyMovieClip("pin" + pk, pk + 1);
-	for (var pe = 0; pe < 5; pe++)
-	{
-		pc.createTextField("t" + pe, 4 + pe, 0, 0, LABEL_W, LABEL_H);
-		var pt = pc["t" + pe];
-		pt.embedFonts = true;
-		pt.selectable = false;
-		pt.setNewTextFormat(pinFormat);
-		pt.text = "";
-	}
+	makeEdge(pc, 4, pinFormat, LABEL_W, LABEL_H);
+	pc.createTextField("label", 8, 0, 0, LABEL_W, LABEL_H);
+	pc.label.embedFonts = true;
+	pc.label.selectable = false;
+	pc.label.setNewTextFormat(pinFormat);
+	pc.label.text = "";
 	pc._visible = false;
 	pins.push({clip: pc, art: "", source: undefined, color: 0xFFFFFF, text: "", textColor: 0xFFFFFF, alpha: 100});
 }

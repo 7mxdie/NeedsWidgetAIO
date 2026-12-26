@@ -9,6 +9,29 @@
 //
 // Functions first: FFDec's compiler does not hoist them.
 
+// The dark edge's copies (3.2): how many are behind the number, whether every one is about 0.8 of a
+// sixteenth of the text's size from it (seen in game: further out leaves gaps, closer leaves sides bare), and whether they balance out.
+function ringOf(c, k)
+{
+	var n = 0;
+	var close = 0;
+	var sx = 0;
+	var sy = 0;
+	while (c.edge["t" + n] != undefined)
+	{
+		var t = c.edge["t" + n];
+		var d = Math.sqrt(t._x * t._x + t._y * t._y) / k;
+		if (d > 0.7 && d < 0.95)
+		{
+			close++;
+		}
+		sx += t._x;
+		sy += t._y;
+		n++;
+	}
+	return "copies=" + n + " close=" + close + " even=" + (Math.abs(sx) < 0.11 && Math.abs(sy) < 0.11) + " behind=" + (c.edge.getDepth() < c.label.getDepth());
+}
+
 function r2(v)
 {
 	return Math.round(v * 100) / 100;
@@ -162,19 +185,19 @@ function stepIcon()
 	w.setNumbers(200, true, 10);
 	trace("NWPROBE numbers x=" + c.label._x + " w=" + c.label._width + " size=" + c.label.getTextFormat().size + " color=" + c.label.textColor.toString(16));
 	// The dark edge (2.3.0): black copies behind, nudged by the text's scale; off hides them.
-	trace("NWPROBE edge x=" + c.edge0._x + " dy=" + (c.edge0._y - c.label._y) + " text=" + c.edge0.text + " color=" + c.edge0.textColor.toString(16) + " on=" + c.edge0._visible);
+	trace("NWPROBE edge x=" + c.edge._x + " dy=" + (c.edge._y - c.label._y) + " text=" + c.edge.t7.text + " color=" + c.edge.t7.textColor.toString(16) + " on=" + c.edge._visible + " " + ringOf(c, 2));
 	w.setNumbers(200, true, 10, false);
-	trace("NWPROBE edgeoff on=" + c.edge0._visible);
+	trace("NWPROBE edgeoff on=" + c.edge._visible);
 	// Lined up for a column (2.4.0): starts at the icon + dx, or ends there.
 	w.setNumbers(100, false, 40, true, 1);
-	trace("NWPROBE alignleft x=" + c.label._x + " align=" + c.label.getTextFormat().align + " edge=" + c.edge0.getTextFormat().align);
+	trace("NWPROBE alignleft x=" + c.label._x + " align=" + c.label.getTextFormat().align + " edge=" + c.edge.t0.getTextFormat().align);
 	w.setNumbers(100, false, -40, true, 2);
 	trace("NWPROBE alignright x=" + c.label._x + " align=" + c.label.getTextFormat().align);
 	w.setNumbers(100, false, 0);
 	trace("NWPROBE plain x=" + c.label._x + " w=" + c.label._width + " size=" + c.label.getTextFormat().size + " color=" + c.label.textColor.toString(16));
 	// One icon's own number nudge (2.9.0): on top of setNumbers' place and setStyle's labelY.
 	w.setLayout(0, 50, 50, 100, 100, true, 0, 0, 30, -12);
-	trace("NWPROBE numbernudge x=" + c.label._x + " y=" + c.label._y + " edge=" + (c.edge0._x - c.label._x));
+	trace("NWPROBE numbernudge x=" + c.label._x + " y=" + c.label._y + " edge=" + (c.edge._x - c.label._x));
 	w.setLayout(0, 50, 50, 100, 100, true);
 	trace("NWPROBE numbernudge reset x=" + c.label._x + " y=" + c.label._y);
 	// The Fill look (2.9.0): half full fills the bottom half of the inside of the ring.
@@ -280,12 +303,12 @@ function stepPinned()
 	{
 		var c = w.pins[1].clip;
 		trace("NWPROBE pinned on=" + w.pinned._visible + " needs=" + w.needs._visible + " alpha=" + Math.round(w.pinned._alpha) + " loads=" + w.pinDone);
-		trace("NWPROBE pinned picture " + w.pins[1].source + " tint=" + tintOf(c.art) + " text=" + c.t4.text + " color=" + c.t4.textColor.toString(16) + " edge=" + c.t0.textColor);
-		trace("NWPROBE pinned none dim=" + Math.round(w.pins[0].clip.art._alpha) + "," + Math.round(w.pins[0].clip.frame._alpha) + " other=" + Math.round(c.art._alpha) + " text=" + w.pins[0].clip.t4.text);
+		trace("NWPROBE pinned picture " + w.pins[1].source + " tint=" + tintOf(c.art) + " text=" + c.label.text + " color=" + c.label.textColor.toString(16) + " edge=" + c.edge.t0.textColor + " " + ringOf(c, 1.5));
+		trace("NWPROBE pinned none dim=" + Math.round(w.pins[0].clip.art._alpha) + "," + Math.round(w.pins[0].clip.frame._alpha) + " other=" + Math.round(c.art._alpha) + " text=" + w.pins[0].clip.label.text);
 		trace("NWPROBE pinned unused on=" + w.pins[5].clip._visible + " art=[" + w.pins[5].art + "]");
 		var before = w.pinDone;
 		w.setPinnedItem(1, true, "cold", 0xFF6633, -215.04, 0, "3", 0xFF6633, 100);
-		trace("NWPROBE pinned count text=" + c.t4.text + " color=" + c.t4.textColor.toString(16) + " tint=" + tintOf(c.art) + " reload=" + (w.pins[1].source == undefined));
+		trace("NWPROBE pinned count text=" + c.label.text + " color=" + c.label.textColor.toString(16) + " tint=" + tintOf(c.art) + " reload=" + (w.pins[1].source == undefined));
 		pinSpot(0, 0, 1280, 720);
 		pinSpot(0, -40, 1280, 800);
 		pinSpot(-213, 0, 1707, 720);
@@ -318,7 +341,7 @@ function stepExtras3()
 	trace("NWPROBE trend none w=" + Math.round(c.trend._width));
 	w.callout(0, "Famished", 600, false);
 	var cg = w.calls.call0;
-	trace("NWPROBE callout on=" + cg._visible + " text=" + cg.t4.text + " color=" + cg.t4.textColor.toString(16) + " edge=" + cg.t0.textColor.toString(16) + " above=" + (cg._y < c._y) + " top=" + (cg.getDepth() > c.getDepth() || cg._parent.getDepth() > c.getDepth()));
+	trace("NWPROBE callout on=" + cg._visible + " text=" + cg.label.text + " color=" + cg.label.textColor.toString(16) + " edge=" + cg.edge.t0.textColor.toString(16) + " above=" + (cg._y < c._y) + " top=" + (cg.getDepth() > c.getDepth() || cg._parent.getDepth() > c.getDepth()));
 	w.setPeek("Hunger: Peckish|1\nCold: Warm|0");
 	trace("NWPROBE peek on=" + w.peek._visible + " lines=" + w.peek.line0.text + "/" + w.peek.line1.text + " third=" + w.peek.line2._visible + " box=" + (w.peek._width > 40));
 	w.setPeek("");

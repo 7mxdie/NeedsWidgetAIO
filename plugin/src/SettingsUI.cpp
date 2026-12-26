@@ -423,6 +423,12 @@ namespace SettingsUI
 			Settings::SetGeneral(g);
 		}
 
+		// The snap distance and the corner squares are pixels at 1080 lines: as big to the eye on a 4K screen.
+		float Pixels(float a_h)
+		{
+			return (std::max)(a_h / 1080.0f, 1.0f);
+		}
+
 		// Its handle: drag it to move the row, the corner square to resize it. True while held.
 		bool RowHandle(const HudLayer::Spot& a_spot, const std::vector<HudLayer::Spot>& a_icons, float a_w, float a_h)
 		{
@@ -434,7 +440,8 @@ namespace SettingsUI
 			if (max.x - min.x < 1.0f || max.y - min.y < 1.0f) {
 				return false;
 			}
-			const float  grip = std::clamp((std::min)(max.x - min.x, max.y - min.y) * 0.3f, 10.0f, 22.0f);
+			const float  scale = Pixels(a_h);
+			const float  grip = std::clamp((std::min)(max.x - min.x, max.y - min.y) * 0.3f, 10.0f * scale, 22.0f * scale);
 			const ImVec2 gripMin{ max.x - grip * 0.5f, max.y - grip * 0.5f };
 			const ImVec2 gripMax{ max.x + grip * 0.5f, max.y + grip * 0.5f };
 			const auto   take = [&](bool a_sizing) {
@@ -474,7 +481,7 @@ namespace SettingsUI
 				float       cx = heldRow.spot.x * a_w + d.x;
 				float       cy = heldRow.spot.y * a_h + d.y;
 				if (snap) {
-					constexpr float SNAP_PX = 6.0f;
+					const float SNAP_PX = 6.0f * scale;
 					// Its middle to the screen's or an icon's, and its ends to an icon's ends.
 					const auto snapTo = [&](float& a_c, float a_target, float a_line, bool a_x) {
 						if (std::abs(a_c - a_target) < SNAP_PX) {
@@ -501,7 +508,7 @@ namespace SettingsUI
 			}
 			const bool  busy = active || sizing;
 			const ImU32 colour = busy ? accent : hovered || gripHovered ? 0xE0FFFFFF : 0x70FFFFFF;
-			ImGui::ImDrawListManager::AddRect(draw, min, max, colour, 4.0f, 0, busy ? 3.0f : 1.5f);
+			ImGui::ImDrawListManager::AddRect(draw, min, max, colour, 4.0f, 0, (busy ? 3.0f : 1.5f) * scale);
 			ImGui::ImDrawListManager::AddRectFilled(draw, gripMin, gripMax, sizing || gripHovered ? accent : colour, 2.0f, 0);
 			heldRow.active = busy;
 			return busy;
@@ -511,6 +518,7 @@ namespace SettingsUI
 		void DragBox(const std::vector<HudLayer::Spot>& a_spots, float a_w, float a_h)
 		{
 			ImGui::SetNextWindowPos({ a_w * 0.5f, a_h * 0.05f }, ImGuiCond_FirstUseEver, { 0.5f, 0.0f });
+			ImGui::SetNextWindowBgAlpha(0.94f);  // it lies over the game itself: a bright room made its grey lines unreadable
 			ImGui::Begin("Drag icons##NeedsWidgetDragBar", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse);
 			{
 				FamilyUI::Page look;  // the mod's colour on the ticks and sliders; gone again before End
@@ -533,6 +541,7 @@ namespace SettingsUI
 				const bool free = g.arrangement == Settings::Arrangement::kFree;
 				const bool row = g.arrangement == Settings::Arrangement::kRow;
 				auto       scope = free ? (freeAll ? 1 : 0) : pullOut ? 2 : (reorder ? 1 : 0);
+				ImGui::AlignTextToFramePadding();
 				ImGui::Text("%s", "Dragging an icon moves");
 				ImGui::SameLine();
 				ImGui::RadioButton(free ? "just that icon##scope" : row ? "the whole row##scope" : "the whole column##scope", &scope, 0);
@@ -552,7 +561,7 @@ namespace SettingsUI
 					Hint("Icons you've put next to each other become a real row or column, so a hidden one leaves no gap.\nThe others stay where they are.");
 					if (lineUpFailed) {
 						ImGui::SameLine();
-						ImGui::TextDisabled("%s", "No two icons are lined up yet.");
+						ImGui::TextColored(FamilyUI::kDim, "%s", "No two icons are lined up yet.");
 					}
 					g = Settings::GetGeneral();
 				}
@@ -575,11 +584,11 @@ namespace SettingsUI
 				ImGui::Checkbox("Snap to the other icons and the middle of the screen", &snap);
 
 				ImGui::Separator();
-				ImGui::TextDisabled("%s", OneIcon() ? "Corner square: make that icon bigger or smaller." : "Corner square: make them all bigger or smaller.");
-				ImGui::TextDisabled("%s", "Right-click an icon for its own size, opacity and number.");
-				ImGui::TextDisabled("%s", "Arrow keys: nudge the last one you moved.");
+				ImGui::TextColored(FamilyUI::kDim, "%s", OneIcon() ? "Corner square: make that icon bigger or smaller." : "Corner square: make them all bigger or smaller.");
+				ImGui::TextColored(FamilyUI::kDim, "%s", "Right-click an icon for its own size, opacity and number.");
+				ImGui::TextColored(FamilyUI::kDim, "%s", "Arrow keys: nudge the last one you moved.");
 				if (a_spots.empty()) {
-					ImGui::TextDisabled("%s", "No icons on screen to drag.");
+					ImGui::TextColored(FamilyUI::kDim, "%s", "No icons on screen to drag.");
 				}
 
 				ImGui::Separator();
@@ -604,6 +613,7 @@ namespace SettingsUI
 		// One icon's own settings, on a right-click. Whether it's open.
 		bool IconMenu()
 		{
+			ImGui::SetNextWindowBgAlpha(0.94f);
 			if (!ImGui::BeginPopup("##NeedsWidgetIconMenu")) {
 				return false;
 			}
@@ -662,7 +672,8 @@ namespace SettingsUI
 				return true;
 			});
 			const bool  free = Settings::GetGeneral().arrangement == Settings::Arrangement::kFree;
-			constexpr float SNAP_PX = 6.0f;
+			const float scale = Pixels(h);
+			const float SNAP_PX = 6.0f * scale;
 
 			ImGui::SetNextWindowPos({ 0.0f, 0.0f }, 0, { 0.0f, 0.0f });
 			ImGui::SetNextWindowSize({ w, h });
@@ -682,7 +693,7 @@ namespace SettingsUI
 				const auto id = static_cast<Needs::Id>(s.id);
 
 				// The corner square first: where two overlap, the first one drawn gets the mouse.
-				const float  grip = std::clamp((max.x - min.x) * 0.3f, 10.0f, 22.0f);
+				const float  grip = std::clamp((max.x - min.x) * 0.3f, 10.0f * scale, 22.0f * scale);
 				const ImVec2 gripMin{ max.x - grip * 0.5f, max.y - grip * 0.5f };
 				const ImVec2 gripMax{ max.x + grip * 0.5f, max.y + grip * 0.5f };
 				ImGui::SetCursorScreenPos(gripMin);
@@ -772,7 +783,7 @@ namespace SettingsUI
 				// ImGui colours are 0xAABBGGRR: the held one in the mod's own colour.
 				const bool  busy = active || sizing;
 				const ImU32 colour = busy ? accent : hovered || gripHovered ? 0xE0FFFFFF : 0x70FFFFFF;
-				ImGui::ImDrawListManager::AddRect(draw, min, max, colour, 4.0f, 0, busy ? 3.0f : 1.5f);
+				ImGui::ImDrawListManager::AddRect(draw, min, max, colour, 4.0f, 0, (busy ? 3.0f : 1.5f) * scale);
 				ImGui::ImDrawListManager::AddRectFilled(draw, gripMin, gripMax, sizing || gripHovered ? accent : colour, 2.0f, 0);
 			}
 			if (!anyHeld) {
@@ -2290,8 +2301,8 @@ namespace SettingsUI
 		{
 			float low = static_cast<float>(a_lowTo);
 			float medium = static_cast<float>(a_mediumTo);
-			const bool one = a_rows.Slider(a_low, "This many or fewer counts as low.\nCtrl and click to type a number.", &low, static_cast<float>(a_defaultLow), 1.0f, a_most, "%.0f");
-			const bool two = a_rows.Slider(a_medium, "Up to this many counts as medium, and more than this as high.\nCtrl and click to type a number.", &medium, static_cast<float>(a_defaultMedium), 1.0f, a_most, "%.0f");
+			const bool one = a_rows.Slider(a_low, "This many or fewer counts as low.", &low, static_cast<float>(a_defaultLow), 1.0f, a_most, "%.0f");
+			const bool two = a_rows.Slider(a_medium, "Up to this many counts as medium, and more than this as high.", &medium, static_cast<float>(a_defaultMedium), 1.0f, a_most, "%.0f");
 			if (!one && !two) {
 				return false;
 			}
