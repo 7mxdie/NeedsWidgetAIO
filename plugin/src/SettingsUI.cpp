@@ -93,7 +93,7 @@ namespace SettingsUI
 
 		bool          freeAll = false;  // Free: dragging moves (and the corner sizes) all of them, not just that icon
 		bool          reorder = false;  // a row or column: dragging changes the icon's place in the order
-		bool          pullOut = false;  // or takes the icon out of it (3.2)
+		bool          pullOut = false;  // or takes the icon out of it (4.0)
 		bool          snap = true;      // line up with the other icons and the middle of the screen
 		bool          lineUpFailed = false;  // Line up the rest found nothing to line up
 		std::uint32_t nudgeId = UINT32_MAX;  // the icon last dragged, for the arrow keys
@@ -155,7 +155,7 @@ namespace SettingsUI
 			return Settings::GetGeneral().arrangement == Settings::Arrangement::kFree && !freeAll;
 		}
 
-		// 3.2: an icon on its own beside a row or column always moves and sizes by itself.
+		// 4.0: an icon on its own beside a row or column always moves and sizes by itself.
 		bool Alone(std::uint32_t a_id)
 		{
 			return a_id < Needs::kCount && Settings::GetGeneral().arrangement != Settings::Arrangement::kFree && Settings::Get(static_cast<Needs::Id>(a_id)).group == 2;
@@ -211,7 +211,7 @@ namespace SettingsUI
 			Settings::Set(id, icon);
 		}
 
-		// From Free (3.2, brianadragon: icons hidden when fine left holes in a row lined up by hand):
+		// From Free (4.0, brianadragon: icons hidden when fine left holes in a row lined up by hand):
 		// the biggest set of icons at about the same height, or one above another, becomes a real row
 		// or column that closes its gaps. Every other icon stays exactly where it is, on its own.
 		bool LineUpRest(const std::vector<HudLayer::Spot>& a_spots, float a_w, float a_h)
@@ -405,7 +405,7 @@ namespace SettingsUI
 			}
 		}
 
-		// 3.2: the pinned row is one thing to hold, whatever the icons' layout is.
+		// 4.0: the pinned row is one thing to hold, whatever the icons' layout is.
 		struct HeldRow
 		{
 			bool             active{ false };
@@ -2249,7 +2249,7 @@ namespace SettingsUI
 			lastTally = tally;
 		}
 
-		// ---- 3.2 Pinned items ----
+		// ---- 4.0 Pinned items ----
 		bool PinnedKinds(Rows& a_rows, Settings::General& g, const Settings::General& d)
 		{
 			bool changed = false;
@@ -2638,7 +2638,7 @@ namespace SettingsUI
 			SaveBar(Settings::RestoreGeneralDefaults, "Restore General's defaults");
 		}
 
-		// 3.2 (Tom, 2026-12-26): lockpicks, potions and the rest, counted on screen.
+		// 4.0 (Tom, 2026-12-26): lockpicks, potions and the rest, counted on screen.
 		void __stdcall RenderPinned()
 		{
 			FamilyUI::Page page;

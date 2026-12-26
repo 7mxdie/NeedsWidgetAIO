@@ -937,7 +937,7 @@ namespace Needs
 		// a mod's other scripts read both the same way, so code that reads it can't tell.
 		std::optional<float> ScriptNumber(const RE::BSScript::Object& a_object, const std::string& a_name)
 		{
-			// "Name[3]" is one place in an array (3.2, Cobb Encumbrance's stages).
+			// "Name[3]" is one place in an array (4.0, Cobb Encumbrance's stages).
 			const auto        bracket = a_name.find('[');
 			const std::string name = a_name.substr(0, bracket);
 			const auto*       var = a_object.GetVariable(name.c_str());
@@ -1816,7 +1816,7 @@ namespace Needs
 		// Right Leg, Left Leg), indexed by rank. There's no value to read, so this scores what
 		// the player has: the worst injury plus a quarter of the rest, 0 (unhurt) to 5. The
 		// icon file gives the stages. Read from Wounds 4.0's esp and scripts; not tested in game.
-		// 3.2 (Davizko): Wounds itself asks whether the injury's effect is on you before it heals or
+		// 4.0 (Davizko): Wounds itself asks whether the injury's effect is on you before it heals or
 		// worsens one, so a spell left behind without its effect (after beast form) stays for good and
 		// kept this icon red or bruised on a healthy character. An injury counts only while it is felt.
 

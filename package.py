@@ -37,7 +37,7 @@ PICTURES = ["hunger", "cold", "fatigue", "stress", "dirt", "encumbrance", "thirs
 sys.path.insert(0, os.path.join(HERE, "swf", "art"))
 import alternatives  # noqa: E402
 PICTURES = PICTURES + list(alternatives.ALTERNATIVES)
-# 3.2 Pinned items: whatever pictures the dll names. The first 3.2.0 zip passed every check without them.
+# 4.0 Pinned items: whatever pictures the dll names. The first zip (then called 3.2.0) passed every check without them.
 with open(os.path.join(HERE, "plugin", "src", "PinnedItems.cpp"), encoding="utf-8") as _f:
     PINNED = re.findall(r'"(pinned_\w+)"', _f.read())
 PICTURES = PICTURES + PINNED

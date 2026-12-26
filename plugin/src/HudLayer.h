@@ -105,7 +105,7 @@ private:
 	std::array<std::string, Needs::kCount> peekLine{};         // each icon's line in that list, "" when not shown
 	std::string                     peekSent;                  // what the widget's list shows now
 
-	// 3.2 Pinned items: a row of its own, with its own reasons to hide.
+	// 4.0 Pinned items: a row of its own, with its own reasons to hide.
 	struct PinSent
 	{
 		bool          visible{ false };

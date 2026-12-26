@@ -503,7 +503,7 @@ bool HudLayer::SendLayout(Needs::Id a_id)
 		RE::GFxValue(static_cast<double>(c[3])), RE::GFxValue(static_cast<double>(c[4])), RE::GFxValue(static_cast<double>(c[5])) });
 }
 
-// 3.2 Pinned items: how the row looks. Sizes are in icon units, as for the needs' icons, and the
+// 4.0 Pinned items: how the row looks. Sizes are in icon units, as for the needs' icons, and the
 // place is a share of the visible screen, so it lands the same on 16:9, 16:10, 21:9 and 32:9.
 bool HudLayer::SendPinnedLook(const Settings::General& a_general)
 {

@@ -1,4 +1,4 @@
-Needs Widget AIO 3.2.0
+Needs Widget AIO 4.0.0
 by mxdie (Tom)
 
 Shows your needs as icons on the HUD, from whichever needs mods you have:
@@ -67,9 +67,9 @@ be switched on. Potions are counted by what they do, so ones from other mods and
 you brew yourself count too. Each picture keeps its own colour; the number's colour says
 whether you're low, and you set what low, medium and high mean. It has its own page in
 the menu and its own place on the screen, and the needs' icons don't affect it. If you
-already used the mod before 3.2 it starts switched off: turn it on from its page.
+already used the mod before 4.0 it starts switched off: turn it on from its page.
 
-New in 3.2:
+New in 4.0:
   - Pinned items (above).
   - An icon can sit on its own while the others stay in a row and close their gaps:
     "On its own" in its section, or "just that icon" on the drag screen. Already placed

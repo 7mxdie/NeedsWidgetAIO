@@ -39,7 +39,7 @@ namespace Settings
 		std::string art;
 		// 3.0 (Fable's ideas, Tom: "add them all"). iWhere: 0 anywhere, 1 only outdoors, 2 only
 		// indoors. iGroup: 0 the main row or column, 1 the second one (General::line2X/Y),
-		// 2 on its own (3.2, brianadragon): at its own X and Y while the others stay lined up and close up.
+		// 2 on its own (4.0, brianadragon): at its own X and Y while the others stay lined up and close up.
 		int where{ 0 };
 		int group{ 0 };
 		// 3.1 (FutureFerrari: each icon its own colours, "Light Level yellow when bright, dark blue in
@@ -108,7 +108,7 @@ namespace Settings
 		return order;
 	}
 
-	// 3.2 Pinned items: the row of counts (PinnedItems.h), its own section [Pinned]. Kept inside
+	// 4.0 Pinned items: the row of counts (PinnedItems.h), its own section [Pinned]. Kept inside
 	// General so it is saved, undone and compared along with it, but a preset without a [Pinned]
 	// section, the Default preset and "Restore General's defaults" all leave it alone.
 	struct PinnedItem
@@ -134,7 +134,7 @@ namespace Settings
 
 	struct Pinned
 	{
-		bool  show{ true };         // bShow. Off for someone who already used the mod before 3.2 (Load)
+		bool  show{ true };         // bShow. Off for someone who already used the mod before 4.0 (Load)
 		float x{ 96.6f };           // fPosX, fPosY: the first item's centre, percent of the visible screen
 		float y{ 80.0f };
 		float size{ 55.0f };        // fSize, percent; an item is 64 units at 100, as an icon is
@@ -200,7 +200,7 @@ namespace Settings
 		float       numberX{ 0.0f };
 		bool        numberTint{ false };  // colour the number like its icon
 		bool        numberEdge{ true };   // a dark edge round the number (phbd01, 2.3.0)
-		int         numberShows{ 0 };     // 0 the percent, 1 the stage's name (TEST10), 2 game hours until the worst stage (3.0), 3 the icon's name, 4 its name and stage (3.2, sparklingsliver)
+		int         numberShows{ 0 };     // 0 the percent, 1 the stage's name (TEST10), 2 game hours until the worst stage (3.0), 3 the icon's name, 4 its name and stage (4.0, sparklingsliver)
 		int         numberAlign{ 0 };     // 0 centred under the icon, 1 starts at it, 2 ends at it (phbd01, vertical HUDs)
 		// HjalmarSeavuulf, 2026-10-27 (sight): the numbers' font, one of the game's own
 		// (fontconfig.txt names, so a font mod still applies), and their letter case.

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// 3.2 Pinned items (Tom, 2026-12-26): a small row with how many lockpicks, potions and so on the
+// 4.0 Pinned items (Tom, 2026-12-26): a small row with how many lockpicks, potions and so on the
 // player carries. Nothing to do with the needs: no stages, no slots in Needs. This file only
 // counts; Settings::Pinned holds the look and the layout, HudLayer::UpdatePinned draws the row.
 namespace PinnedItems

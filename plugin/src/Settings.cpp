@@ -301,7 +301,7 @@ namespace Settings
 			return out;
 		}
 
-		// [Pinned] (3.2). sOrder is a list of the kinds' names; one it leaves out keeps its usual place at the end.
+		// [Pinned] (4.0). sOrder is a list of the kinds' names; one it leaves out keeps its usual place at the end.
 		Pinned ReadPinned(const std::wstring& a_file, const Pinned& a_fallback)
 		{
 			const std::wstring s = L"Pinned";
@@ -787,13 +787,13 @@ namespace Settings
 			a_general.diseaseEach = a_keep.diseaseEach;
 			a_general.diseaseArt = a_keep.diseaseArt;
 			a_general.styleOffered = a_keep.styleOffered;
-			// Nor the pinned row (3.2): a preset can place and style it, not turn it on or off.
+			// Nor the pinned row (4.0): a preset can place and style it, not turn it on or off.
 			a_general.pinned.show = a_keep.pinned.show;
 			return a_general;
 		}
 
 		// The same, for a preset or the defaults with nothing to say about the pinned row: the
-		// player's stays exactly as it is (3.2, unlike every other key a preset leaves out).
+		// player's stays exactly as it is (4.0, unlike every other key a preset leaves out).
 		General WithPinned(General a_general, const General& a_keep, bool a_has)
 		{
 			a_general = WithSwitch(std::move(a_general), a_keep);
@@ -856,11 +856,11 @@ namespace Settings
 		defaultGeneral = ReadGeneral(defaultsFile, General{});
 		currentGeneral = ReadGeneral(customFile, defaultGeneral);
 		// Tom, 2026-12-26: on for new players, off for anyone who has already set the mod up. Their
-		// saved file has no [Pinned]; one written since 3.2 always has (SaveLocked).
+		// saved file has no [Pinned]; one written since 4.0 always has (SaveLocked).
 		std::error_code missing;
 		if (!HasPinned(customFile) && std::filesystem::exists(customFile, missing)) {
 			currentGeneral.pinned.show = false;
-			logs::info("pinned items: off, the saved settings are from before 3.2");
+			logs::info("pinned items: off, the saved settings are from before 4.0");
 		}
 		style = ReadStyle(defaultsFile);
 		// The middle of the built-in needs' default layout, so an addon doesn't move
@@ -913,7 +913,7 @@ namespace Settings
 			++sections;
 		}
 		if (sections > 0 && currentGeneral == defaultGeneral) {
-			WritePinned(file, currentGeneral.pinned);  // or next time this file would look older than 3.2
+			WritePinned(file, currentGeneral.pinned);  // or next time this file would look older than 4.0
 		}
 		bool written = true;
 		if (sections > 0) {

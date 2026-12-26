@@ -392,7 +392,7 @@ function setNumbers(sizePct, tint, dx, edge, align, font)
 }
 
 // The dark edge round a text: eight black copies behind it, all round it and close enough that
-// nothing shows between them and the letters (3.2: the four further out left gaps, Tom).
+// nothing shows between them and the letters (4.0: the four further out left gaps, Tom).
 // Filters would be neater, but plain text fields draw the same in every Scaleform build.
 function makeEdge(clip, depth, format, w, h)
 {
@@ -651,7 +651,7 @@ function setLayout(i, xPct, yPct, sizePct, alphaPct, showNumber, dx, dy, ndx, nd
 	syncEdge(i);
 }
 
-// 3.2 Pinned items: a row of its own, how many lockpicks, potions and so on you carry. The dll
+// 4.0 Pinned items: a row of its own, how many lockpicks, potions and so on you carry. The dll
 // works out what shows, where along the row (dx, dy in icon units) and in which colours; the
 // picture has its kind's colour and only the number follows how many are left.
 function placePin(i)
@@ -1315,7 +1315,7 @@ for (var p = 0; p < PEEK_MAX; p++)
 peek._visible = false;
 needs._visible = false;
 
-// 3.2 Pinned items (PinnedItems::kKinds in the dll is 14 too). Beside the needs, not inside them:
+// 4.0 Pinned items (PinnedItems::kKinds in the dll is 14 too). Beside the needs, not inside them:
 // hiding or fading the needs doesn't touch it.
 var PIN_COUNT = 14;
 var pinDone = 0;
