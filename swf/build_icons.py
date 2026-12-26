@@ -31,7 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ART_DIR = os.path.join(HERE, "art")
 OUT_DIR = os.path.join(HERE, "build", "Interface", "NeedsWidget", "icons")
 NAMES = ["hunger", "cold", "fatigue", "stress", "dirt", "encumbrance", "thirst", "wetness", "vitality", "disease",
-         "light", "lantern", "wounds", "injury", "vampire", "magicdebuffs", "lute", "flute", "drum", "strength", "agility", "intelligence", "temperature", "werewolf", "homesick", "teeth", "skooma", "drunk"]  # from light on: the shipped extra icons' art are the shipped extra icons' art
+         "light", "lantern", "wounds", "injury", "vampire", "magicdebuffs", "lute", "flute", "drum", "strength", "agility", "intelligence", "temperature", "werewolf", "homesick", "teeth", "skooma", "drunk",
+         "pinned_lockpicks", "pinned_health", "pinned_magicka", "pinned_stamina", "pinned_blood", "pinned_poisons", "pinned_resist", "pinned_cures", "pinned_boosts", "pinned_invisibility", "pinned_arrows", "pinned_soulgems", "pinned_torches", "pinned_gold"]  # from light on: the shipped extra icons' art are the shipped extra icons' art
 sys.path.insert(0, ART_DIR)
 import alternatives  # noqa: E402  (3.0: the pictures players can pick for any icon)
 NAMES = NAMES + list(alternatives.ALTERNATIVES)

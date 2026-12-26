@@ -253,10 +253,9 @@ void HudLayer::Show()
 	RE::UIMessageQueue::GetSingleton()->AddMessage(MENU_NAME, RE::UI_MESSAGE_TYPE::kShow, nullptr);
 }
 
-std::string_view HudLayer::HiddenBy() const
+std::string_view HudLayer::HiddenByMenu(const Settings::General& g) const
 {
-	auto*      ui = RE::UI::GetSingleton();
-	const auto g = Settings::GetGeneral();
+	auto* ui = RE::UI::GetSingleton();
 	if (!ui->IsMenuOpen(RE::HUDMenu::MENU_NAME)) {
 		return "the HUD is not open"sv;
 	}
@@ -268,6 +267,15 @@ std::string_view HudLayer::HiddenBy() const
 	}
 	if (!g.showWidget) {
 		return "switched off on the General page"sv;
+	}
+	return {};
+}
+
+std::string_view HudLayer::HiddenBy() const
+{
+	const auto g = Settings::GetGeneral();
+	if (const auto menu = HiddenByMenu(g); !menu.empty()) {
+		return menu;
 	}
 	// 3.0 situations (Fable, Tom). Holding the peek key shows it anyway; so does a settings page.
 	if (peeking || Settings::IsEditing()) {
@@ -336,7 +344,7 @@ void HudLayer::UpdateSpots()
 		std::string        item;
 		while (std::getline(in, item, ';')) {
 			Spot s;
-			if (sscanf_s(item.c_str(), "%u,%f,%f,%f,%f", &s.id, &s.x, &s.y, &s.halfW, &s.halfH) == 5 && s.id < Needs::kCount) {
+			if (sscanf_s(item.c_str(), "%u,%f,%f,%f,%f", &s.id, &s.x, &s.y, &s.halfW, &s.halfH) == 5 && s.id <= PINNED_SPOT) {
 				found.push_back(s);
 			}
 		}
@@ -470,7 +478,10 @@ bool HudLayer::SendLayout(Needs::Id a_id)
 	float      size = i.size * g.groupSize / 100.0f * IconScale(a_id, g);
 	float dx = 0.0f;
 	float dy = 0.0f;
-	if (g.arrangement == Settings::Arrangement::kFree) {
+	if (i.group == 2 && g.arrangement != Settings::Arrangement::kFree) {
+		x = i.x;  // on its own beside a row or column: exactly where it was put
+		y = i.y;
+	} else if (g.arrangement == Settings::Arrangement::kFree) {
 		const auto p = Settings::Place(i, g);
 		x = p.x;
 		y = p.y;
@@ -490,6 +501,148 @@ bool HudLayer::SendLayout(Needs::Id a_id)
 	       Call("_root.setIconColors", { RE::GFxValue(static_cast<double>(a_id)), RE::GFxValue(own.has_value()),
 		RE::GFxValue(static_cast<double>(c[0])), RE::GFxValue(static_cast<double>(c[1])), RE::GFxValue(static_cast<double>(c[2])),
 		RE::GFxValue(static_cast<double>(c[3])), RE::GFxValue(static_cast<double>(c[4])), RE::GFxValue(static_cast<double>(c[5])) });
+}
+
+// 3.2 Pinned items: how the row looks. Sizes are in icon units, as for the needs' icons, and the
+// place is a share of the visible screen, so it lands the same on 16:9, 16:10, 21:9 and 32:9.
+bool HudLayer::SendPinnedLook(const Settings::General& a_general)
+{
+	const auto& p = a_general.pinned;
+	const auto  s = Settings::GetStyle();
+	std::string frame = s.ringFrame;
+	float       artSize = s.ringArtSize;
+	float       artY = s.ringArtY;
+	float       bottom = 30.0f;
+	if (const auto picked = Styles::Find(a_general.style)) {
+		frame = picked->frame;
+		artSize = picked->artSize;
+		artY = picked->artY;
+		bottom = picked->bottom;
+	} else if (a_general.look == Settings::Look::kBar) {
+		frame = s.barFrame;
+		artSize = s.barArtSize;
+		artY = s.barArtY;
+		bottom = s.barLabelY - 2.0f;
+	} else if (a_general.look == Settings::Look::kIcon) {
+		frame.clear();
+	}
+	if (!p.frame || frame.empty()) {
+		frame.clear();
+		artSize = s.iconArtSize;
+		artY = 0.0f;
+		bottom = 22.0f;
+	}
+	// The number's digits run from DIGITS_TOP to DIGITS_BOTTOM down its field at 100%.
+	const float k = p.numberSize / 100.0f;
+	const float height = (DIGITS_BOTTOM - DIGITS_TOP) * k;
+	int         align = 0;    // 0 centred on x, 1 starts there, 2 ends there
+	float       x = 0.0f;
+	float       y = bottom + 2.0f;                       // the digits' top
+	if (p.numberPlace == 0) {
+		align = 2;
+		x = 34.0f;
+		y = (std::min)(bottom, 30.0f) - height + 4.0f;   // over the picture's lower right corner
+	} else if (p.numberPlace == 2) {
+		align = 1;
+		x = (frame.empty() ? 24.0f : 32.0f) + 3.0f;
+		y = artY - height / 2.0f;
+	}
+	return Call("_root.setPinnedLook", { RE::GFxValue(p.x), RE::GFxValue(p.y), RE::GFxValue(p.size), RE::GFxValue(p.opacity),
+		RE::GFxValue(frame.c_str()), RE::GFxValue(artSize), RE::GFxValue(artY), RE::GFxValue(x), RE::GFxValue(y - DIGITS_TOP * k),
+		RE::GFxValue(p.numberSize), RE::GFxValue(align), RE::GFxValue(NUMBER_FONTS[std::clamp(a_general.numberFont, 0, 5)]) });
+}
+
+void HudLayer::UpdatePinned(float a_interval)
+{
+	const auto  g = Settings::GetGeneral();
+	const auto& p = g.pinned;
+	const bool  editing = Settings::IsEditing();
+	if (pinLookPending && SendPinnedLook(g)) {
+		pinLookPending = false;
+		PinnedItems::MarkChanged();  // a kind or the blood choice may have been switched
+	}
+
+	pinSinceChange += a_interval;
+	if (p.show) {
+		const auto& counts = PinnedItems::Counts(a_interval, p.blood == 1, p.items[PinnedItems::kBlood].show);
+		for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+			if (counts[k] != pinCounts[k] && p.items[k].show) {
+				pinSinceChange = 0.0f;
+			}
+		}
+		if (!pinCountsKnown) {
+			pinSinceChange = 0.0f;  // seen once after a load
+		}
+		pinCounts = counts;
+		pinCountsKnown = true;
+	}
+
+	std::string reason;
+	if (!p.show) {
+		reason = "switched off on the Pinned items page";
+	} else if (const auto menu = HiddenByMenu(g); !menu.empty()) {
+		reason = menu;
+	} else if (!editing && !peeking) {
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (p.hideInCombat && player && player->IsInCombat()) {
+			reason = "in combat (its own Hide in combat)";
+		} else if (p.when == 1 && pinSinceChange > p.showFor) {
+			reason = "nothing changed for a while";
+		}
+	}
+	const float target = reason.empty() ? 100.0f : 0.0f;
+	// Menus and switches at once; only its own timer and combat fade.
+	const bool soft = reason.empty() || (p.show && HiddenByMenu(g).empty());
+	if (target != pinFade && Call("_root.setPinnedFade", { RE::GFxValue(target), RE::GFxValue(!soft ? 0.0 : target > 0.0f ? FADE_IN_MS : FADE_OUT_MS) })) {
+		pinFade = target;
+	}
+	if (reason != pinReason) {
+		if (p.when == 0 || !p.show) {
+			logs::info("pinned row {}{}", reason.empty() ? "shown" : "hidden: ", reason);
+		}
+		pinReason = reason;
+	}
+	if (!p.show) {
+		return;
+	}
+
+	// The items on screen, in their order; the ones left out leave no gap.
+	std::vector<std::uint32_t> line;
+	for (const auto kind : p.order) {
+		const auto k = static_cast<std::uint32_t>(kind);
+		if (p.items[k].show && pinCounts[k] != PinnedItems::NONE_APPLIES && !(p.hideNone && pinCounts[k] <= 0 && !editing)) {
+			line.push_back(k);
+		}
+	}
+	// A number beside its picture needs room of its own: two digits' worth.
+	const float room = !p.column && p.numberPlace == 2 ? 18.0f * p.numberSize / 100.0f : 0.0f;
+	const float step = ICON_UNITS * (1.0f + p.spacing / 100.0f) + room + (p.column && p.numberPlace == 1 ? 14.0f * p.numberSize / 100.0f : 0.0f);
+	std::array<PinSent, PinnedItems::kKinds> next{};
+	for (std::size_t n = 0; n < line.size(); ++n) {
+		const auto  k = line[n];
+		const auto& item = p.items[k];
+		const auto& info = PinnedItems::Info(k);
+		const int   count = (std::max)(0, pinCounts[k]);
+		auto&       s = next[k];
+		// Always read left to right (top to bottom), whichever end stays put.
+		const float at = p.grow == 0 ? static_cast<float>(n) : p.grow == 1 ? static_cast<float>(n) - static_cast<float>(line.size() - 1) :
+		                                                                     static_cast<float>(n) - static_cast<float>(line.size() - 1) / 2.0f;
+		s.visible = true;
+		s.art = item.art.empty() ? info.art : item.art;
+		s.color = p.colorPictures ? item.color : 0xFFFFFF;
+		(p.column ? s.dy : s.dx) = at * step;
+		s.text = count >= 100000 ? std::format("{}k", count / 1000) : count >= 10000 ? std::format("{:.1f}k", std::floor(count / 100.0) / 10.0) : std::to_string(count);
+		s.textColor = p.colorNumbers ? p.stockColors[static_cast<std::size_t>(p.StockOf(k, count))] : 0xFFFFFF;
+		s.alpha = p.dimNone && count == 0 ? 40.0f : 100.0f;
+	}
+	for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+		const auto& s = next[k];
+		if (!(s == pinSent[k]) && Call("_root.setPinnedItem", { RE::GFxValue(static_cast<double>(k)), RE::GFxValue(s.visible), RE::GFxValue(s.art.c_str()),
+									  RE::GFxValue(static_cast<double>(s.color)), RE::GFxValue(s.dx), RE::GFxValue(s.dy), RE::GFxValue(s.text.c_str()),
+									  RE::GFxValue(static_cast<double>(s.textColor)), RE::GFxValue(s.alpha) })) {
+			pinSent[k] = s;
+		}
+	}
 }
 
 void HudLayer::AdvanceMovie(float a_interval, std::uint32_t a_currentTime)
@@ -517,6 +670,7 @@ void HudLayer::AdvanceMovie(float a_interval, std::uint32_t a_currentTime)
 	if (Settings::ConsumeDirty()) {
 		stylePending = true;
 		layoutPending.fill(true);
+		pinLookPending = true;
 		sinceValueUpdate = VALUE_INTERVAL;  // so a ticked box shows at once
 	}
 	if (stylePending && SendStyle()) {
@@ -600,6 +754,7 @@ void HudLayer::AdvanceMovie(float a_interval, std::uint32_t a_currentTime)
 	if (gameLoading || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen(RE::MainMenu::MENU_NAME)) {
 		return;
 	}
+	UpdatePinned(sinceValueUpdate);
 	sinceValueUpdate = 0.0f;
 	const auto numberShows = Settings::GetGeneral().numberShows;
 	const auto numberCase = Settings::GetGeneral().numberCase;
@@ -656,8 +811,12 @@ void HudLayer::AdvanceMovie(float a_interval, std::uint32_t a_currentTime)
 		const float meter = meterDrains ? 1.0f - std::clamp(r.fraction, 0.0f, 1.0f) : std::clamp(r.fraction, 0.0f, 1.0f);
 		s.fraction = r.available ? std::round(meter * 500.0f) / 500.0f : 0.0f;
 		s.stage = r.available ? r.stage : 0;
-		if (!r.available) {
+		if (numberShows == 3) {
+			s.label = Needs::Name(need);
+		} else if (!r.available) {
 			s.label = "-";
+		} else if (numberShows == 4) {
+			s.label = r.stageName ? std::format("{}: {}", Needs::Name(need), r.stageName) : std::format("{}: {:.0f}%", Needs::Name(need), meter * 100.0f);
 		} else if (numberShows == 2) {
 			// Game hours until the worst stage, from how fast it moved over the last minute.
 			s.label = "-";
@@ -802,7 +961,7 @@ void HudLayer::AdvanceMovie(float a_interval, std::uint32_t a_currentTime)
 	{
 		std::string list;
 		if (peekKey) {
-			for (const int group : { 0, 1 }) {
+			for (const int group : { 0, 1, 2 }) {
 				for (const auto id : Line(group, general)) {
 					if (!peekLine[id].empty()) {
 						list += list.empty() ? peekLine[id] : "\n" + peekLine[id];

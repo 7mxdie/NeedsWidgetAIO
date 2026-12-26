@@ -630,17 +630,225 @@ function setLayout(i, xPct, yPct, sizePct, alphaPct, showNumber, dx, dy, ndx, nd
 	syncEdge(i);
 }
 
+// 3.2 Pinned items: a row of its own, how many lockpicks, potions and so on you carry. The dll
+// works out what shows, where along the row (dx, dy in icon units) and in which colours; the
+// picture has its kind's colour and only the number follows how many are left.
+function placePin(i)
+{
+	var p = pins[i];
+	var art = p.clip.art;
+	if (p.source == "fallback")
+	{
+		art._xscale = 100;
+		art._yscale = 100;
+		art._x = 0;
+		art._y = pinLook.artY;
+		return;
+	}
+	art._xscale = pinLook.artSize / ART_CANVAS * 100;
+	art._yscale = art._xscale;
+	art._x = -pinLook.artSize / 2;
+	art._y = pinLook.artY - pinLook.artSize / 2;
+}
+
+function pinLoaded(i, kind, path)
+{
+	var p = pins[i];
+	if (kind == "art")
+	{
+		p.source = path;
+		placePin(i);
+		multiply(p.clip.art, p.color, 0);
+		pinDone++;
+	}
+	else
+	{
+		p.clip.frame._x = -ART_CANVAS / 2;
+		p.clip.frame._y = -ART_CANVAS / 2;
+	}
+	p.clip[kind]._alpha = p.alpha;  // colouring it, or a new clip, put this back to 100
+	trace("NeedsWidget: loaded " + path);
+}
+
+// Like loadPicture, for a pinned item: each of ART_PATHS in turn.
+function loadPin(i, kind, file, attempt)
+{
+	var p = pins[i];
+	var target = p.clip.createEmptyMovieClip(kind, kind == "frame" ? 1 : 3);
+	if (file == undefined || file == "")
+	{
+		return;
+	}
+	if (attempt >= ART_PATHS.length)
+	{
+		trace("NeedsWidget: could not load " + file + ".swf from any path");
+		if (kind == "art")
+		{
+			drawDot(target, 9, 0xFFFFFF, 100);
+			p.source = "fallback";
+			placePin(i);
+			multiply(target, p.color, 0);
+		}
+		return;
+	}
+	var path = ART_PATHS[attempt] + file + ".swf";
+	var listener = {index: i, kind: kind, file: file, attempt: attempt, path: path};
+	listener.onLoadInit = function(clip)
+	{
+		pinLoaded(this.index, this.kind, this.path);
+	};
+	listener.onLoadError = function(clip, error)
+	{
+		loadPin(this.index, this.kind, this.file, this.attempt + 1);
+	};
+	var loader = new MovieClipLoader();
+	loader.addListener(listener);
+	p[kind + "Loader"] = loader;
+	loader.loadClip(path, target);
+}
+
+// The number and its dark edge, four black copies as on the icons.
+function placePinText(i)
+{
+	var p = pins[i];
+	var k = pinLook.numberSize / 100;
+	var x = pinLook.align == 1 ? pinLook.textX : (pinLook.align == 2 ? pinLook.textX - LABEL_W * k : pinLook.textX - LABEL_W * k / 2);
+	for (var e = 0; e < 5; e++)
+	{
+		var t = p.clip["t" + e];
+		t._x = x + (e < 4 ? EDGE_X[e] * k : 0);
+		t._y = pinLook.textY + (e < 4 ? EDGE_Y[e] * k : 0);
+		t._width = LABEL_W * k;
+		t._height = LABEL_H * k;
+		t.setNewTextFormat(pinFormat);
+		t.setTextFormat(pinFormat);
+		t.text = p.text;
+		t.textColor = e < 4 ? 0x000000 : p.textColor;
+	}
+}
+
+// x, y: the row's fixed point, percent of the visible screen. align: 0 the number is centred on
+// textX, 1 it starts there, 2 it ends there.
+function setPinnedLook(xPct, yPct, sizePct, alphaPct, frame, artSize, artY, textX, textY, numberSize, align, font)
+{
+	var a = visibleArea();
+	var reload = frame != pinLook.frame;
+	pinLook = {frame: frame, artSize: artSize, artY: artY, textX: textX, textY: textY, numberSize: numberSize, align: align, alpha: alphaPct};
+	pinned._x = a.x + a.w * xPct / 100;
+	pinned._y = a.y + a.h * yPct / 100;
+	pinned._xscale = sizePct;
+	pinned._yscale = sizePct;
+	pinned._alpha = alphaPct * pinFade.now / 100;
+	if (font != undefined && font != "")
+	{
+		pinFormat.font = font;
+	}
+	pinFormat.size = LABEL_SIZE * numberSize / 100;
+	pinFormat.align = align == 1 ? "left" : (align == 2 ? "right" : "center");
+	for (var i = 0; i < PIN_COUNT; i++)
+	{
+		if (reload)
+		{
+			loadPin(i, "frame", pins[i].art == "" ? "" : frame, 0);
+		}
+		placePin(i);
+		placePinText(i);
+	}
+}
+
+function setPinnedItem(i, visible, art, color, dx, dy, text, textColor, alphaPct)
+{
+	var p = pins[i];
+	p.clip._visible = visible;
+	if (!visible)
+	{
+		return;
+	}
+	p.color = color;
+	if (art != p.art)
+	{
+		// The first time this kind shows: its frame too, so the kinds nobody uses load nothing.
+		var first = p.art == "";
+		p.art = art;
+		p.source = undefined;
+		if (first)
+		{
+			loadPin(i, "frame", pinLook.frame, 0);
+		}
+		loadPin(i, "art", art, 0);
+	}
+	multiply(p.clip.art, color, 0);
+	p.clip._x = dx;
+	p.clip._y = dy;
+	p.clip.art._alpha = alphaPct;
+	p.clip.frame._alpha = alphaPct;
+	p.alpha = alphaPct;
+	p.text = text;
+	p.textColor = textColor;
+	placePinText(i);
+}
+
+// 0 hides the row, 100 shows it, over ms. pulseTick runs it.
+function setPinnedFade(toPct, ms)
+{
+	pinFade = {from: pinFade.now, to: toPct, start: getTimer(), ms: ms, now: ms <= 0 ? toPct : pinFade.now};
+	pinned._alpha = pinLook.alpha * pinFade.now / 100;
+	pinned._visible = toPct > 0 || pinFade.now > 0;
+}
+
+function pinnedTick(now)
+{
+	if (pinFade.ms <= 0)
+	{
+		return;
+	}
+	var f = Math.min(1, (now - pinFade.start) / pinFade.ms);
+	pinFade.now = pinFade.from + (pinFade.to - pinFade.from) * f;
+	pinned._alpha = pinLook.alpha * pinFade.now / 100;
+	if (f >= 1)
+	{
+		pinFade.ms = 0;
+		pinned._visible = pinFade.to > 0;
+	}
+}
+
+// The whole row as one spot for the drag screen, after the needs' ids; "" when it isn't showing.
+function pinnedSpot(a)
+{
+	var minX = 100000;
+	var maxX = -100000;
+	var minY = 100000;
+	var maxY = -100000;
+	for (var i = 0; i < PIN_COUNT; i++)
+	{
+		var c = pins[i].clip;
+		if (c._visible)
+		{
+			minX = Math.min(minX, c._x - 32);
+			maxX = Math.max(maxX, c._x + 32);
+			minY = Math.min(minY, c._y - 32);
+			maxY = Math.max(maxY, c._y + 32);
+		}
+	}
+	if (!pinned._visible || maxX < minX)
+	{
+		return "";
+	}
+	var k = pinned._xscale / 100;
+	return ICON_COUNT + "," + (pinned._x + (minX + maxX) / 2 * k - a.x) / a.w + "," + (pinned._y + (minY + maxY) / 2 * k - a.y) / a.h + "," + (maxX - minX) / 2 * k / a.w + "," + (maxY - minY) / 2 * k / a.h + ";";
+}
+
 // Where each icon on screen is, as shares of the screen: "id,x,y,halfW,halfH;" for
 // each one showing, x and y its centre. The dll asks every frame while the
 // settings' drag screen is open, and puts a handle there.
 function spots()
 {
-	var out = "";
+	var a = visibleArea();
+	var out = pinnedSpot(a);
 	if (!needs._visible)
 	{
 		return out;
 	}
-	var a = visibleArea();
 	for (var i = 0; i < ICON_COUNT; i++)
 	{
 		var c = icons[i].clip;
@@ -888,6 +1096,7 @@ function flashTick(i, now)
 function pulseTick()
 {
 	var now = getTimer();
+	pinnedTick(now);
 	if (fade.ms > 0)
 	{
 		var f = Math.min(1, (now - fade.start) / fade.ms);
@@ -1100,4 +1309,34 @@ for (var p = 0; p < PEEK_MAX; p++)
 }
 peek._visible = false;
 needs._visible = false;
+
+// 3.2 Pinned items (PinnedItems::kKinds in the dll is 14 too). Beside the needs, not inside them:
+// hiding or fading the needs doesn't touch it.
+var PIN_COUNT = 14;
+var pinDone = 0;
+var pinLook = {frame: "", artSize: 42, artY: 0, textX: 34, textY: 0, numberSize: 150, align: 2, alpha: 100};
+var pinFade = {from: 0, to: 0, start: 0, ms: 0, now: 0};
+var pinFormat = new TextFormat();
+pinFormat.font = "$EverywhereMediumFont";
+pinFormat.size = LABEL_SIZE;
+pinFormat.color = 0xFFFFFF;
+pinFormat.align = "right";
+var pinned = this.createEmptyMovieClip("pinned", 9);
+var pins = [];
+for (var pk = 0; pk < PIN_COUNT; pk++)
+{
+	var pc = pinned.createEmptyMovieClip("pin" + pk, pk + 1);
+	for (var pe = 0; pe < 5; pe++)
+	{
+		pc.createTextField("t" + pe, 4 + pe, 0, 0, LABEL_W, LABEL_H);
+		var pt = pc["t" + pe];
+		pt.embedFonts = true;
+		pt.selectable = false;
+		pt.setNewTextFormat(pinFormat);
+		pt.text = "";
+	}
+	pc._visible = false;
+	pins.push({clip: pc, art: "", source: undefined, color: 0xFFFFFF, text: "", textColor: 0xFFFFFF, alpha: 100});
+}
+pinned._visible = false;
 needs.onEnterFrame = pulseTick;

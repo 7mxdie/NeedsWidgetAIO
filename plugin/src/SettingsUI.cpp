@@ -93,7 +93,9 @@ namespace SettingsUI
 
 		bool          freeAll = false;  // Free: dragging moves (and the corner sizes) all of them, not just that icon
 		bool          reorder = false;  // a row or column: dragging changes the icon's place in the order
+		bool          pullOut = false;  // or takes the icon out of it (3.2)
 		bool          snap = true;      // line up with the other icons and the middle of the screen
+		bool          lineUpFailed = false;  // Line up the rest found nothing to line up
 		std::uint32_t nudgeId = UINT32_MAX;  // the icon last dragged, for the arrow keys
 		std::uint32_t menuId = UINT32_MAX;   // the icon whose right-click menu is open
 
@@ -107,6 +109,7 @@ namespace SettingsUI
 				atOpenIcons[id] = Settings::Get(static_cast<Needs::Id>(id));
 			}
 			nudgeId = UINT32_MAX;
+			lineUpFailed = false;
 			HudLayer::WatchSpots(true);
 			dragWindow->IsOpen = true;
 			if (auto* main = MainWindow()) {
@@ -152,6 +155,17 @@ namespace SettingsUI
 			return Settings::GetGeneral().arrangement == Settings::Arrangement::kFree && !freeAll;
 		}
 
+		// 3.2: an icon on its own beside a row or column always moves and sizes by itself.
+		bool Alone(std::uint32_t a_id)
+		{
+			return a_id < Needs::kCount && Settings::GetGeneral().arrangement != Settings::Arrangement::kFree && Settings::Get(static_cast<Needs::Id>(a_id)).group == 2;
+		}
+
+		bool OneIcon(std::uint32_t a_id)
+		{
+			return OneIcon() || Alone(a_id);
+		}
+
 		// To Free: every icon starts where it is now, so nothing jumps. Size of all icons
 		// and Move all are folded into each icon (back to 100% and 0), because a Free
 		// position only reaches 0-100% of the screen before they scale it.
@@ -186,13 +200,103 @@ namespace SettingsUI
 			Settings::SetGeneral(g);
 		}
 
+		// Takes one icon out of the row or column, right where it is now. The rest close up.
+		void PullOut(const HudLayer::Spot& a_spot)
+		{
+			const auto id = static_cast<Needs::Id>(a_spot.id);
+			auto       icon = Settings::Get(id);
+			icon.group = 2;
+			icon.x = std::clamp(a_spot.x * 100.0f, 0.0f, 100.0f);
+			icon.y = std::clamp(a_spot.y * 100.0f, 0.0f, 100.0f);
+			Settings::Set(id, icon);
+		}
+
+		// From Free (3.2, brianadragon: icons hidden when fine left holes in a row lined up by hand):
+		// the biggest set of icons at about the same height, or one above another, becomes a real row
+		// or column that closes its gaps. Every other icon stays exactly where it is, on its own.
+		bool LineUpRest(const std::vector<HudLayer::Spot>& a_spots, float a_w, float a_h)
+		{
+			std::vector<HudLayer::Spot> best;
+			bool                        column = false;
+			for (const bool vertical : { false, true }) {
+				for (const auto& s : a_spots) {
+					std::vector<HudLayer::Spot> line;
+					for (const auto& o : a_spots) {
+						const float off = vertical ? std::abs(o.x - s.x) / s.halfW : std::abs(o.y - s.y) / s.halfH;
+						if (off < 0.75f) {
+							line.push_back(o);
+						}
+					}
+					if (line.size() > best.size()) {
+						best = std::move(line);
+						column = vertical;
+					}
+				}
+			}
+			if (best.size() < 2) {
+				return false;
+			}
+			const auto place = [&](const HudLayer::Spot& a_s) { return column ? a_s.y * a_h : a_s.x * a_w; };
+			const auto half = [&](const HudLayer::Spot& a_s) { return column ? a_s.halfH * a_h : a_s.halfW * a_w; };
+			std::ranges::sort(best, [&](const auto& a, const auto& b) { return place(a) < place(b); });
+			auto  g = Settings::GetGeneral();
+			float gaps = 0.0f;
+			float across = 0.0f;
+			for (std::size_t n = 0; n < best.size(); ++n) {
+				across += (column ? best[n].x : best[n].y) / static_cast<float>(best.size());
+				if (n > 0) {
+					const float reach = half(best[n - 1]) + half(best[n]);
+					gaps += (place(best[n]) - place(best[n - 1]) - reach) / reach / static_cast<float>(best.size() - 1);
+				}
+			}
+			for (const auto& s : a_spots) {
+				const auto id = static_cast<Needs::Id>(s.id);
+				if (std::ranges::any_of(best, [&](const auto& a_b) { return a_b.id == s.id; })) {
+					auto icon = Settings::Get(id);
+					icon.group = 0;
+					Settings::Set(id, icon);
+				} else {
+					PullOut(s);
+				}
+			}
+			// The row's icons swap places among themselves in the saved order; the others keep theirs.
+			std::vector<std::size_t> places;
+			for (std::size_t n = 0; n < g.order.size(); ++n) {
+				if (std::ranges::any_of(best, [&](const auto& a_b) { return static_cast<int>(a_b.id) == g.order[n]; })) {
+					places.push_back(n);
+				}
+			}
+			for (std::size_t n = 0; n < places.size() && n < best.size(); ++n) {
+				g.order[places[n]] = static_cast<int>(best[n].id);
+			}
+			// It stays put at the end nearer the edge of the screen.
+			const float middle = (place(best.front()) + place(best.back())) / 2.0f;
+			g.fromFarEnd = middle > (column ? a_h : a_w) / 2.0f;
+			const auto& end = g.fromFarEnd ? best.back() : best.front();
+			g.arrangement = column ? Settings::Arrangement::kColumn : Settings::Arrangement::kRow;
+			g.lineX = std::clamp((column ? across : end.x) * 100.0f, 0.0f, 100.0f);
+			g.lineY = std::clamp((column ? end.y : across) * 100.0f, 0.0f, 100.0f);
+			g.spacing = std::clamp(gaps * 100.0f, 0.0f, 200.0f);
+			g.perLine = 0;
+			g.worstFirst = false;
+			g.closeGaps = true;
+			Settings::SetGeneral(g);
+			logs::info("lined up {} icons as a {}; {} on their own", best.size(), column ? "column" : "row", a_spots.size() - best.size());
+			return true;
+		}
+
 		// Moves by a_dx, a_dy (percent of the screen) from a starting point: the icon in
 		// Free (Size of all icons scales its distance from the others, so the move is
 		// divided by it), all of them, or the whole row or column.
 		void MoveFrom(const Settings::General& a_general, const Settings::Icon& a_icon, Needs::Id a_id, float a_dx, float a_dy)
 		{
 			auto g = Settings::GetGeneral();
-			if (g.arrangement == Settings::Arrangement::kFree && !freeAll) {
+			if (Alone(a_id)) {
+				auto icon = Settings::Get(a_id);
+				icon.x = std::clamp(a_icon.x + a_dx, 0.0f, 100.0f);
+				icon.y = std::clamp(a_icon.y + a_dy, 0.0f, 100.0f);
+				Settings::Set(a_id, icon);
+			} else if (g.arrangement == Settings::Arrangement::kFree && !freeAll) {
 				auto        icon = Settings::Get(a_id);
 				const float k = (std::max)(g.groupSize / 100.0f, 0.01f);
 				icon.x = std::clamp(a_icon.x + a_dx / k, 0.0f, 100.0f);
@@ -213,12 +317,12 @@ namespace SettingsUI
 		// or column that keeps the spacing right). The sliders' range, 25 to 300%.
 		float SizeOf(Needs::Id a_id)
 		{
-			return OneIcon() ? Settings::Get(a_id).size : Settings::GetGeneral().groupSize;
+			return OneIcon(a_id) ? Settings::Get(a_id).size : Settings::GetGeneral().groupSize;
 		}
 
 		void SetSize(Needs::Id a_id, float a_size)
 		{
-			if (OneIcon()) {
+			if (OneIcon(a_id)) {
 				auto icon = Settings::Get(a_id);
 				icon.size = std::clamp(a_size, 25.0f, 300.0f);
 				Settings::Set(a_id, icon);
@@ -277,6 +381,8 @@ namespace SettingsUI
 			for (const auto& s : a_spots) {
 				if (s.id == held.id) {
 					own = &s;
+				} else if (Alone(s.id)) {
+					continue;
 				} else if (!nearest || distance(s) < distance(*nearest)) {
 					nearest = &s;
 				}
@@ -297,6 +403,108 @@ namespace SettingsUI
 				swapX = own->x;
 				swapY = own->y;
 			}
+		}
+
+		// 3.2: the pinned row is one thing to hold, whatever the icons' layout is.
+		struct HeldRow
+		{
+			bool             active{ false };
+			bool             sizing{ false };
+			HudLayer::Spot   spot{};
+			Settings::Pinned from{};
+		};
+		HeldRow heldRow;
+
+		void MoveRow(const Settings::Pinned& a_from, float a_dx, float a_dy)
+		{
+			auto g = Settings::GetGeneral();
+			g.pinned.x = std::clamp(a_from.x + a_dx, 0.0f, 100.0f);
+			g.pinned.y = std::clamp(a_from.y + a_dy, 0.0f, 100.0f);
+			Settings::SetGeneral(g);
+		}
+
+		// Its handle: drag it to move the row, the corner square to resize it. True while held.
+		bool RowHandle(const HudLayer::Spot& a_spot, const std::vector<HudLayer::Spot>& a_icons, float a_w, float a_h)
+		{
+			auto*        draw = ImGui::GetWindowDrawList();
+			const ImU32  accent = ImGui::GetColorU32(FamilyUI::Accent());
+			const ImU32  guide = ImGui::GetColorU32(FamilyUI::Fade(FamilyUI::Accent(), 0.56f));
+			const ImVec2 min{ (a_spot.x - a_spot.halfW) * a_w, (a_spot.y - a_spot.halfH) * a_h };
+			const ImVec2 max{ (a_spot.x + a_spot.halfW) * a_w, (a_spot.y + a_spot.halfH) * a_h };
+			if (max.x - min.x < 1.0f || max.y - min.y < 1.0f) {
+				return false;
+			}
+			const float  grip = std::clamp((std::min)(max.x - min.x, max.y - min.y) * 0.3f, 10.0f, 22.0f);
+			const ImVec2 gripMin{ max.x - grip * 0.5f, max.y - grip * 0.5f };
+			const ImVec2 gripMax{ max.x + grip * 0.5f, max.y + grip * 0.5f };
+			const auto   take = [&](bool a_sizing) {
+				heldRow = { true, a_sizing, a_spot, Settings::GetGeneral().pinned };
+				nudgeId = HudLayer::PINNED_SPOT;
+			};
+			ImGui::SetCursorScreenPos(gripMin);
+			ImGui::InvisibleButton("##sizepinned", { grip, grip });
+			if (ImGui::IsItemActivated()) {
+				take(true);
+			}
+			const bool sizing = ImGui::IsItemActive() && heldRow.active && heldRow.sizing;
+			const bool gripHovered = ImGui::IsItemHovered();
+			ImVec2     d{};
+			if (sizing) {
+				ImGui::GetMouseDragDelta(&d, 0, 0.0f);
+				// By the row's shorter side: a long row would otherwise hardly grow.
+				const float half = (std::max)((std::min)(heldRow.spot.halfW * a_w, heldRow.spot.halfH * a_h), 4.0f);
+				auto        g = Settings::GetGeneral();
+				g.pinned.size = std::clamp(heldRow.from.size * (std::max)(half + (d.x + d.y) * 0.5f, 4.0f) / half, 20.0f, 300.0f);
+				Settings::SetGeneral(g);
+			}
+			ImGui::SetCursorScreenPos(min);
+			ImGui::InvisibleButton("##dragpinned", { max.x - min.x, max.y - min.y });
+			if (ImGui::IsItemActivated()) {
+				take(false);
+			}
+			const bool active = ImGui::IsItemActive() && heldRow.active && !heldRow.sizing;
+			const bool hovered = ImGui::IsItemHovered();
+			if ((hovered || gripHovered) && !active && !sizing) {
+				ImGui::SetTooltip("%s", gripHovered ? "Drag to make the pinned items bigger or smaller" : "Pinned items");
+			}
+			if (active) {
+				ImGui::GetMouseDragDelta(&d, 0, 0.0f);
+				const float hw = heldRow.spot.halfW * a_w;
+				const float hh = heldRow.spot.halfH * a_h;
+				float       cx = heldRow.spot.x * a_w + d.x;
+				float       cy = heldRow.spot.y * a_h + d.y;
+				if (snap) {
+					constexpr float SNAP_PX = 6.0f;
+					// Its middle to the screen's or an icon's, and its ends to an icon's ends.
+					const auto snapTo = [&](float& a_c, float a_target, float a_line, bool a_x) {
+						if (std::abs(a_c - a_target) < SNAP_PX) {
+							a_c = a_target;
+							const ImVec2 from = a_x ? ImVec2{ a_line, 0.0f } : ImVec2{ 0.0f, a_line };
+							const ImVec2 to = a_x ? ImVec2{ a_line, a_h } : ImVec2{ a_w, a_line };
+							ImGui::ImDrawListManager::AddLine(draw, from, to, guide, 1.0f);
+						}
+					};
+					snapTo(cx, a_w * 0.5f, a_w * 0.5f, true);
+					snapTo(cy, a_h * 0.5f, a_h * 0.5f, false);
+					for (const auto& icon : a_icons) {
+						const float left = (icon.x - icon.halfW) * a_w;
+						const float right = (icon.x + icon.halfW) * a_w;
+						snapTo(cx, left + hw, left, true);
+						snapTo(cx, right - hw, right, true);
+						snapTo(cy, icon.y * a_h, icon.y * a_h, false);
+					}
+				}
+				// The whole row stays on the screen.
+				cx = hw * 2.0f < a_w ? std::clamp(cx, hw, a_w - hw) : cx;
+				cy = hh * 2.0f < a_h ? std::clamp(cy, hh, a_h - hh) : cy;
+				MoveRow(heldRow.from, (cx / a_w - heldRow.spot.x) * 100.0f, (cy / a_h - heldRow.spot.y) * 100.0f);
+			}
+			const bool  busy = active || sizing;
+			const ImU32 colour = busy ? accent : hovered || gripHovered ? 0xE0FFFFFF : 0x70FFFFFF;
+			ImGui::ImDrawListManager::AddRect(draw, min, max, colour, 4.0f, 0, busy ? 3.0f : 1.5f);
+			ImGui::ImDrawListManager::AddRectFilled(draw, gripMin, gripMax, sizing || gripHovered ? accent : colour, 2.0f, 0);
+			heldRow.active = busy;
+			return busy;
 		}
 
 		// The box with the choices, Save, Done and Cancel. It moves by its title.
@@ -324,13 +532,30 @@ namespace SettingsUI
 
 				const bool free = g.arrangement == Settings::Arrangement::kFree;
 				const bool row = g.arrangement == Settings::Arrangement::kRow;
-				auto       scope = free ? (freeAll ? 1 : 0) : (reorder ? 1 : 0);
+				auto       scope = free ? (freeAll ? 1 : 0) : pullOut ? 2 : (reorder ? 1 : 0);
 				ImGui::Text("%s", "Dragging an icon moves");
 				ImGui::SameLine();
 				ImGui::RadioButton(free ? "just that icon##scope" : row ? "the whole row##scope" : "the whole column##scope", &scope, 0);
 				ImGui::SameLine();
 				ImGui::RadioButton(free ? "all of them##scope" : row ? "its place in the row##scope" : "its place in the column##scope", &scope, 1);
+				if (!free) {
+					ImGui::SameLine();
+					ImGui::RadioButton("just that icon##scope", &scope, 2);
+					Hint(row ? "Takes it out of the row to a place of its own. The rest close up." : "Takes it out of the column to a place of its own. The rest close up.");
+					pullOut = scope == 2;
+				}
 				(free ? freeAll : reorder) = scope == 1;
+				if (free) {
+					if (ImGui::Button("Line up the rest##drag") && !LineUpRest(a_spots, a_w, a_h)) {
+						lineUpFailed = true;
+					}
+					Hint("Icons you've put next to each other become a real row or column, so a hidden one leaves no gap.\nThe others stay where they are.");
+					if (lineUpFailed) {
+						ImGui::SameLine();
+						ImGui::TextDisabled("%s", "No two icons are lined up yet.");
+					}
+					g = Settings::GetGeneral();
+				}
 
 				if (!free) {
 					auto farEnd = g.fromFarEnd ? 1 : 0;
@@ -395,6 +620,10 @@ namespace SettingsUI
 					changed |= ImGui::SliderFloat("Number up/down##menu", &icon.numberY, -120.0f, 120.0f, "%.0f");
 				}
 				changed |= ImGui::Checkbox("Hide when fine##menu", &icon.hideWhenFine);
+				if (Alone(menuId) && ImGui::Button("Put it back in the row##menu")) {
+					icon.group = 0;
+					changed = true;
+				}
 				const bool hide = ImGui::Button("Hide this icon##menu");
 				if (hide) {
 					icon.enabled = false;
@@ -422,7 +651,16 @@ namespace SettingsUI
 			const auto  screen = RE::BSGraphics::Renderer::GetScreenSize();  // what SMF sizes ImGui to
 			const float w = static_cast<float>(screen.width);
 			const float h = static_cast<float>(screen.height);
-			const auto  spots = HudLayer::Spots();
+			auto        spots = HudLayer::Spots();
+			// The pinned row is not one of the icons: taken out here, so nothing below sees its id.
+			std::optional<HudLayer::Spot> row;
+			std::erase_if(spots, [&](const HudLayer::Spot& a_s) {
+				if (a_s.id != HudLayer::PINNED_SPOT) {
+					return false;
+				}
+				row = a_s;
+				return true;
+			});
 			const bool  free = Settings::GetGeneral().arrangement == Settings::Arrangement::kFree;
 			constexpr float SNAP_PX = 6.0f;
 
@@ -455,7 +693,7 @@ namespace SettingsUI
 				const bool sizing = ImGui::IsItemActive() && held.kind == Grab::kResize && held.id == s.id;
 				const bool gripHovered = ImGui::IsItemHovered();
 				if (gripHovered && !sizing) {
-					ImGui::SetTooltip("%s", OneIcon() ? "Drag to make this icon bigger or smaller" : "Drag to make every icon bigger or smaller");
+					ImGui::SetTooltip("%s", OneIcon(s.id) ? "Drag to make this icon bigger or smaller" : "Drag to make every icon bigger or smaller");
 				}
 				if (sizing) {
 					// The corner follows the mouse along the diagonal.
@@ -469,7 +707,7 @@ namespace SettingsUI
 				ImGui::SetCursorScreenPos(min);
 				ImGui::InvisibleButton(std::format("##drag{}", s.id).c_str(), { max.x - min.x, max.y - min.y });
 				if (ImGui::IsItemActivated()) {
-					Take(!free && reorder ? Grab::kOrder : Grab::kMove, s);
+					Take(!free && reorder && !Alone(s.id) ? Grab::kOrder : Grab::kMove, s);
 				}
 				const bool active = ImGui::IsItemActive() && held.id == s.id && (held.kind == Grab::kMove || held.kind == Grab::kOrder);
 				const bool hovered = ImGui::IsItemHovered();
@@ -488,18 +726,27 @@ namespace SettingsUI
 					// or the middle of the screen.
 					ImVec2 d{};
 					ImGui::GetMouseDragDelta(&d, 0, 0.0f);
+					bool ready = true;
+					if (!free && pullOut && !Alone(s.id)) {
+						// A real drag, not a click, takes it out of the row.
+						ready = std::abs(d.x) + std::abs(d.y) > SNAP_PX;
+						if (ready) {
+							PullOut(held.spot);
+							held.icon = Settings::Get(id);
+						}
+					}
 					float cx = held.spot.x * w + d.x;
 					float cy = held.spot.y * h + d.y;
 					float guideX = -1.0f;
 					float guideY = -1.0f;
-					if (snap) {
+					if (snap && ready) {
 						const auto snapTo = [&](float& a_c, float a_target, float& a_guide) {
 							if (std::abs(a_c - a_target) < SNAP_PX) {
 								a_c = a_target;
 								a_guide = a_target;
 							}
 						};
-						if (OneIcon()) {
+						if (OneIcon(s.id)) {
 							for (const auto& other : spots) {
 								if (other.id != s.id) {
 									snapTo(cx, other.x * w, guideX);
@@ -510,7 +757,9 @@ namespace SettingsUI
 						snapTo(cx, w * 0.5f, guideX);
 						snapTo(cy, h * 0.5f, guideY);
 					}
-					MoveFrom(held.general, held.icon, id, (cx - held.spot.x * w) / w * 100.0f, (cy - held.spot.y * h) / h * 100.0f);
+					if (ready) {
+						MoveFrom(held.general, held.icon, id, (cx - held.spot.x * w) / w * 100.0f, (cy - held.spot.y * h) / h * 100.0f);
+					}
 					if (guideX >= 0.0f) {
 						ImGui::ImDrawListManager::AddLine(draw, { guideX, 0.0f }, { guideX, h }, guide, 1.0f);
 					}
@@ -529,6 +778,9 @@ namespace SettingsUI
 			if (!anyHeld) {
 				held.kind = Grab::kNone;
 			}
+			if (row) {
+				anyHeld |= RowHandle(*row, spots, w, h);
+			}
 			const bool menuOpen = IconMenu();
 			ImGui::End();
 
@@ -536,7 +788,7 @@ namespace SettingsUI
 
 			// The arrow keys nudge the last icon moved (or its row, or all of them) a
 			// tenth of a percent, faster while held down.
-			if (!anyHeld && !menuOpen && nudgeId < Needs::kCount) {
+			if (!anyHeld && !menuOpen && nudgeId <= HudLayer::PINNED_SPOT) {
 				const auto  id = static_cast<Needs::Id>(nudgeId);
 				const float step = 0.1f;
 				float       dx = 0.0f;
@@ -545,7 +797,9 @@ namespace SettingsUI
 				dx += ImGui::IsKeyPressed(ImGuiKey_RightArrow, true) ? step : 0.0f;
 				dy -= ImGui::IsKeyPressed(ImGuiKey_UpArrow, true) ? step : 0.0f;
 				dy += ImGui::IsKeyPressed(ImGuiKey_DownArrow, true) ? step : 0.0f;
-				if (dx != 0.0f || dy != 0.0f) {
+				if ((dx != 0.0f || dy != 0.0f) && nudgeId == HudLayer::PINNED_SPOT) {
+					MoveRow(Settings::GetGeneral().pinned, dx, dy);
+				} else if (dx != 0.0f || dy != 0.0f) {
 					MoveFrom(Settings::GetGeneral(), Settings::Get(id), id, dx, dy);
 				}
 			}
@@ -1230,6 +1484,9 @@ namespace SettingsUI
 					}
 				}
 			} else {
+				if (a_rows.Aside()) {
+					FamilyUI::Dim("Free never closes gaps: a hidden icon leaves its place empty. To close them, open Drag icons on screen and press Line up the rest.");
+				}
 				static constexpr const char* MOVE = "Moves every icon together. Each icon's own section still moves it within the group.";
 				changed |= a_rows.Slider("Move all by X", MOVE, &g.groupX, d.groupX, -100.0f, 100.0f, "%.1f%%");
 				changed |= a_rows.Slider("Move all by Y", MOVE, &g.groupY, d.groupY, -100.0f, 100.0f, "%.1f%%");
@@ -1262,8 +1519,8 @@ namespace SettingsUI
 			}
 			auto above = g.numbersAbove ? 1 : 0;
 			changed |= a_rows.Pick("Numbers go", nullptr, &above, d.numbersAbove ? 1 : 0, { "Under the icons", "Above the icons" });
-			changed |= a_rows.Pick("Numbers show", "Time to worst: game hours until the need reaches its worst stage, at the rate of the last\nminute. A dash while it isn't getting worse.",
-				&g.numberShows, d.numberShows, { "The percent", "The stage's name", "Time to worst" });
+			changed |= a_rows.Pick("Numbers show", "Time to worst: game hours until the need reaches its worst stage, at the rate of the last\nminute. A dash while it isn't getting worse.\nNames need Show every number too. In a tight row they can touch: raise Spacing or lower Number size.",
+				&g.numberShows, d.numberShows, { "The percent", "The stage's name", "Time to worst", "The icon's name", "Name and stage" });
 			changed |= a_rows.Slider("Number size", "On top of the icons' own size.", &g.numberSize, d.numberSize, 50.0f, 400.0f, "%.0f%%");
 			changed |= a_rows.Slider("Distance from the icon", "How far under or above the icon the number sits.", &g.numberGap, d.numberGap, -60.0f,
 				60.0f, "%.0f");
@@ -1805,8 +2062,8 @@ namespace SettingsUI
 			}
 			changed |= a_rows.Pick("Show", "Outdoors and indoors go by the cell you're in.", &icon.where, d.where, { "Anywhere", "Only outdoors", "Only indoors" });
 			if (Settings::GetGeneral().arrangement != Settings::Arrangement::kFree) {
-				changed |= a_rows.Pick("Line up in", "The second row or column is placed on the General page, Layout.", &icon.group, d.group,
-					{ "The first row", "The second row" });
+				changed |= a_rows.Pick("Line up in", "The second row or column is placed on the General page, Layout.\nOn its own: at its own position below, while the others stay lined up and close their gaps.", &icon.group, d.group,
+					{ "The first row", "The second row", "On its own" });
 			}
 			changed |= a_rows.Slider("Size", "This icon's own size, on top of Size of all icons.", &icon.size, d.size, 25.0f, 300.0f, "%.0f%%");
 			changed |= a_rows.Slider("Opacity", "How solid this icon is. At 0% it can't be seen.", &icon.opacity, d.opacity, 0.0f, 100.0f, "%.0f%%");
@@ -1834,7 +2091,7 @@ namespace SettingsUI
 				changed |= a_rows.Slider("Fade after", "Seconds without a change before it fades.", &icon.fadeAfter, d.fadeAfter, 1.0f, 120.0f, "%.0f s");
 				changed |= a_rows.Slider("Fade to", "How solid it stays once faded, as a share of its opacity. 0% hides it.", &icon.fadeTo, d.fadeTo, 0.0f, 100.0f, "%.0f%%");
 			}
-			if (Settings::GetGeneral().arrangement == Settings::Arrangement::kFree) {
+			if (Settings::GetGeneral().arrangement == Settings::Arrangement::kFree || icon.group == 2) {
 				static constexpr const char* HELP = "Where this icon sits, as a share of the screen.";
 				changed |= a_rows.Slider("Position by X", HELP, &icon.x, d.x, 0.0f, 100.0f, "%.1f%%");
 				changed |= a_rows.Slider("Position by Y", HELP, &icon.y, d.y, 0.0f, 100.0f, "%.1f%%");
@@ -1965,17 +2222,266 @@ namespace SettingsUI
 		}
 
 		// While searching, on any page: every line that holds the word, from General and from every icon.
+		void PinnedGroups();
+
 		void Found()
 		{
 			if (lastTally.needle == search.needle) {
-				FamilyUI::SearchResult(lastTally.lines, lastTally.groups, "setting", ", from General and every icon");
+				FamilyUI::SearchResult(lastTally.lines, lastTally.groups, "setting", ", from every page");
 			} else {
 				ImGui::TextUnformatted("");
 			}
 			tally = { search.needle, 0, 0 };
 			GeneralGroups();
+			PinnedGroups();
 			IconGroups(nullptr);
 			lastTally = tally;
+		}
+
+		// ---- 3.2 Pinned items ----
+		bool PinnedKinds(Rows& a_rows, Settings::General& g, const Settings::General& d)
+		{
+			bool changed = false;
+			for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+				const auto& info = PinnedItems::Info(k);
+				changed |= a_rows.Toggle(info.name, info.help, &g.pinned.items[k].show, d.pinned.items[k].show);
+				if (k == PinnedItems::kBlood && g.pinned.items[k].show) {
+					changed |= a_rows.Pick("Show blood potions", nullptr, &g.pinned.blood, d.pinned.blood, { "Only while I'm a vampire", "Always" });
+				}
+			}
+			const bool reordered = g.pinned.order != d.pinned.order;
+			if (a_rows.Block("order of the pinned items up down", reordered)) {
+				FamilyUI::Section("Order");
+				std::vector<std::size_t> listed;
+				for (std::size_t n = 0; n < g.pinned.order.size(); ++n) {
+					if (g.pinned.items[static_cast<std::size_t>(g.pinned.order[n])].show) {
+						listed.push_back(n);
+					}
+				}
+				for (std::size_t n = 0; n < listed.size(); ++n) {
+					const auto k = static_cast<std::uint32_t>(g.pinned.order[listed[n]]);
+					ImGui::PushID(PinnedItems::Info(k).key);
+					ImGui::BeginDisabled(n == 0);
+					const bool up = ImGui::SmallButton("Up");
+					ImGui::EndDisabled();
+					ImGui::SameLine();
+					ImGui::BeginDisabled(n + 1 == listed.size());
+					const bool down = ImGui::SmallButton("Down");
+					ImGui::EndDisabled();
+					ImGui::SameLine();
+					ImGui::Text("%d. %s", static_cast<int>(n + 1), PinnedItems::Info(k).name);
+					ImGui::PopID();
+					if (up || down) {
+						std::swap(g.pinned.order[listed[n]], g.pinned.order[listed[up ? n - 1 : n + 1]]);
+						changed = true;
+						break;
+					}
+				}
+				if (reordered && ImGui::SmallButton("Reset the order##pinned")) {
+					g.pinned.order = d.pinned.order;
+					changed = true;
+				}
+			}
+			return changed;
+		}
+
+		// Two limits, low and medium; medium never below low.
+		bool Limits(Rows& a_rows, const char* a_low, const char* a_medium, int& a_lowTo, int& a_mediumTo, int a_defaultLow, int a_defaultMedium, float a_most)
+		{
+			float low = static_cast<float>(a_lowTo);
+			float medium = static_cast<float>(a_mediumTo);
+			const bool one = a_rows.Slider(a_low, "This many or fewer counts as low.\nCtrl and click to type a number.", &low, static_cast<float>(a_defaultLow), 1.0f, a_most, "%.0f");
+			const bool two = a_rows.Slider(a_medium, "Up to this many counts as medium, and more than this as high.\nCtrl and click to type a number.", &medium, static_cast<float>(a_defaultMedium), 1.0f, a_most, "%.0f");
+			if (!one && !two) {
+				return false;
+			}
+			a_lowTo = std::clamp(static_cast<int>(std::lround(low)), 1, 99999);
+			a_mediumTo = std::clamp(static_cast<int>(std::lround(medium)), 1, 99999);
+			if (a_mediumTo < a_lowTo) {
+				(one ? a_mediumTo : a_lowTo) = one ? a_lowTo : a_mediumTo;  // the one being moved pushes the other
+			}
+			return true;
+		}
+
+		bool ColorLine(Rows& a_rows, const char* a_label, const char* a_words, std::uint32_t& a_color, std::uint32_t a_default)
+		{
+			const bool differs = a_color != a_default;
+			if (!a_rows.Line(std::format("{} {} colour", a_label, a_words), differs)) {
+				return false;
+			}
+			bool       changed = false;
+			const auto note = std::format("Changed. Default: {:06X}", a_default);
+			float      rgba[4]{ ((a_color >> 16) & 0xFF) / 255.0f, ((a_color >> 8) & 0xFF) / 255.0f, (a_color & 0xFF) / 255.0f, 1.0f };
+			ImGui::PushID(a_label);
+			FamilyUI::RowBegin(0);
+			FamilyUI::RowName(a_label, false, differs ? note.c_str() : nullptr);
+			ImGui::TableNextColumn();
+			ImGui::SetNextItemWidth(-FLT_MIN);
+			if (ImGui::ColorEdit4("##value", rgba, ImGuiColorEditFlags_NoAlpha | ImGuiColorEditFlags_DisplayHex)) {
+				const auto byte = [](float a_v) { return static_cast<std::uint32_t>(std::lround(std::clamp(a_v, 0.0f, 1.0f) * 255.0f)); };
+				a_color = (byte(rgba[0]) << 16) | (byte(rgba[1]) << 8) | byte(rgba[2]);
+				changed = true;
+			}
+			if (FamilyUI::RowReset(differs)) {
+				a_color = a_default;
+				changed = true;
+			}
+			FamilyUI::RowEnd();
+			ImGui::PopID();
+			return changed;
+		}
+
+		bool PinnedStock(Rows& a_rows, Settings::General& g, const Settings::General& d)
+		{
+			auto&       p = g.pinned;
+			const auto& q = d.pinned;
+			bool        changed = false;
+			if (a_rows.Aside()) {
+				FamilyUI::Dim("What counts as low, medium and high is up to you. The number's colour follows it.");
+			}
+			changed |= Limits(a_rows, "Low is up to", "Medium is up to", p.low, p.medium, q.low, q.medium, 100.0f);
+			for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+				auto& item = p.items[k];
+				if (!item.show) {
+					continue;
+				}
+				const std::string name = PinnedItems::Info(k).name;
+				if (a_rows.Toggle((name + ": own limits").c_str(), "Its own low and medium instead of the two above.", &item.ownLevels, q.items[k].ownLevels)) {
+					changed = true;
+				}
+				if (item.ownLevels) {
+					const float most = k == PinnedItems::kGold ? 10000.0f : k == PinnedItems::kArrows ? 500.0f : 100.0f;
+					changed |= Limits(a_rows, (name + ": low is up to").c_str(), (name + ": medium is up to").c_str(), item.low, item.medium, q.items[k].low, q.items[k].medium, most);
+				}
+			}
+			changed |= a_rows.Toggle("Fade the picture at none", "When you have none left, its picture goes faint.", &p.dimNone, q.dimNone);
+			changed |= a_rows.Toggle("Leave out what I have none of", "It comes back when you pick one up.", &p.hideNone, q.hideNone);
+			return changed;
+		}
+
+		bool PinnedColours(Rows& a_rows, Settings::General& g, const Settings::General& d)
+		{
+			auto&       p = g.pinned;
+			const auto& q = d.pinned;
+			bool        changed = false;
+			changed |= a_rows.Toggle("Colour the numbers by how many are left", "Off: every number is white.", &p.colorNumbers, q.colorNumbers);
+			if (p.colorNumbers) {
+				static constexpr std::array<const char*, 4> LABELS{ "Number: high", "Number: medium", "Number: low", "Number: none" };
+				for (std::size_t n = 0; n < LABELS.size(); ++n) {
+					changed |= ColorLine(a_rows, LABELS[n], "pinned items stock", p.stockColors[n], q.stockColors[n]);
+				}
+			}
+			changed |= a_rows.Toggle("Colour the pictures", "Each kind has its own colour, which stays the same however many you have.\nOff: every picture is white.", &p.colorPictures, q.colorPictures);
+			for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+				auto&             item = p.items[k];
+				const auto&       info = PinnedItems::Info(k);
+				const std::string name = info.name;
+				if (!item.show) {
+					continue;
+				}
+				if (p.colorPictures) {
+					changed |= ColorLine(a_rows, (name + ": colour").c_str(), "pinned items picture", item.color, q.items[k].color);
+				}
+				const auto label = name + ": picture";
+				const bool differs = item.art != q.items[k].art;
+				if (a_rows.Line(label + " pinned items", differs)) {
+					ImGui::PushID(label.c_str());
+					FamilyUI::RowBegin(0);
+					FamilyUI::RowName(label.c_str(), false, differs ? "Changed" : nullptr);
+					ImGui::TableNextColumn();
+					ImGui::SetNextItemWidth(-FLT_MIN);
+					if (std::string picked; PictureCombo(info.art, item.art.empty() ? info.art : item.art, picked)) {
+						item.art = picked == info.art ? std::string() : picked;
+						changed = true;
+					}
+					if (FamilyUI::RowReset(differs)) {
+						item.art = q.items[k].art;
+						changed = true;
+					}
+					FamilyUI::RowEnd();
+					ImGui::PopID();
+				}
+			}
+			return changed;
+		}
+
+		bool PinnedLayout(Rows& a_rows, Settings::General& g, const Settings::General& d)
+		{
+			auto&       p = g.pinned;
+			const auto& q = d.pinned;
+			bool        changed = false;
+			int         column = p.column ? 1 : 0;
+			changed |= a_rows.Pick("Lined up as", nullptr, &column, q.column ? 1 : 0, { "A row", "A column" });
+			p.column = column == 1;
+			static constexpr std::array<const char*, 3> ROW{ "Right", "Left", "Both ways" };
+			static constexpr std::array<const char*, 3> COLUMN{ "Down", "Up", "Both ways" };
+			changed |= a_rows.Pick("Grows to the", "Where the row gets longer when you switch more on. The other end stays where you put it.", &p.grow, q.grow, p.column ? COLUMN : ROW);
+			changed |= a_rows.Slider("Pinned position by X", "Drag icons on screen moves the row with the mouse too.", &p.x, q.x, 0.0f, 100.0f, "%.1f%%");
+			changed |= a_rows.Slider("Pinned position by Y", nullptr, &p.y, q.y, 0.0f, 100.0f, "%.1f%%");
+			changed |= a_rows.Slider("Pinned size", nullptr, &p.size, q.size, 20.0f, 300.0f, "%.0f%%");
+			changed |= a_rows.Slider("Pinned spacing", "The gap between two, as a share of their size.", &p.spacing, q.spacing, 0.0f, 300.0f, "%.0f%%");
+			changed |= a_rows.Slider("Pinned opacity", nullptr, &p.opacity, q.opacity, 0.0f, 100.0f, "%.0f%%");
+			changed |= a_rows.Toggle("Frames like the icons", "Puts your icon style's frame behind each one. Off: only the picture and the number.", &p.frame, q.frame);
+			changed |= a_rows.Pick("Where the number goes", nullptr, &p.numberPlace, q.numberPlace, { "In the corner", "Under it", "Beside it" });
+			changed |= a_rows.Slider("Size of the pinned numbers", nullptr, &p.numberSize, q.numberSize, 50.0f, 400.0f, "%.0f%%");
+			return changed;
+		}
+
+		bool PinnedWhen(Rows& a_rows, Settings::General& g, const Settings::General& d)
+		{
+			auto&       p = g.pinned;
+			const auto& q = d.pinned;
+			bool        changed = false;
+			changed |= a_rows.Pick("The pinned items show", "The icons' own fading and hiding doesn't touch this row.", &p.when, q.when, { "Always", "For a moment when a number changes" });
+			if (p.when == 1) {
+				changed |= a_rows.Slider("For how long", nullptr, &p.showFor, q.showFor, 1.0f, 60.0f, "%.0f seconds");
+			}
+			changed |= a_rows.Toggle("Hide the pinned items in combat", nullptr, &p.hideInCombat, q.hideInCombat);
+			return changed;
+		}
+
+		constexpr std::array PINNED_GROUPS{
+			GeneralGroup{ "pinkinds", "What to count", PinnedKinds },
+			GeneralGroup{ "pinstock", "Low, medium and high", PinnedStock },
+			GeneralGroup{ "pincolours", "Colours and pictures", PinnedColours },
+			GeneralGroup{ "pinlayout", "Size and place", PinnedLayout },
+			GeneralGroup{ "pinwhen", "When it shows", PinnedWhen },
+		};
+
+		void PinnedGroups()
+		{
+			auto       g = Settings::GetGeneral();
+			const auto d = Settings::GetGeneralDefaults();
+			const bool searching = search.Active();
+			bool       changed = false;
+			bool       first = true;
+			for (const auto& def : PINNED_GROUPS) {
+				bool open = searching;
+				if (!searching) {
+					auto copy = g;
+					Rows counted(def.label, Rows::Mode::kCount);
+					def.lines(counted, copy, d);
+					FamilyUI::Group group{ def.label };
+					group.openFirst = first;
+					Badge(group, counted);
+					open = FamilyUI::GroupBar(def.id, group).open;
+				}
+				first = false;
+				if (open) {
+					ImGui::PushID(def.id);
+					{
+						Rows rows(std::format("Pinned items, {}", def.label), Rows::Mode::kDraw);
+						changed |= def.lines(rows, g, d);
+					}
+					ImGui::PopID();
+					if (!searching) {
+						ImGui::Spacing();
+					}
+				}
+			}
+			if (changed) {
+				Settings::SetGeneral(g);
+			}
 		}
 
 		// The top of every page: its name, and what it holds.
@@ -2108,6 +2614,9 @@ namespace SettingsUI
 				g = Settings::GetGeneral();
 			}
 			LiveNeeds(g);
+			if (!g.pinned.show) {
+				FamilyUI::Dim("Pinned items can count your potions and lockpicks on screen. It's off: switch it on from its own page.");
+			}
 			if (FamilyUI::SearchBox(search, kSearchHint)) {
 				Found();
 			} else {
@@ -2116,6 +2625,29 @@ namespace SettingsUI
 				GeneralGroups();
 			}
 			SaveBar(Settings::RestoreGeneralDefaults, "Restore General's defaults");
+		}
+
+		// 3.2 (Tom, 2026-12-26): lockpicks, potions and the rest, counted on screen.
+		void __stdcall RenderPinned()
+		{
+			FamilyUI::Page page;
+			Top("Pinned items", "How many lockpicks, potions and other things you have, always on screen.");
+			const auto g = Settings::GetGeneral();
+			if (bool on = g.pinned.show; FamilyUI::MasterSwitch("Show the pinned items", &on, "The row shows while you play.",
+					"The row is hidden. Its settings are kept.", "The row of counts on or off. The needs' icons aren't touched.\nKept at once: this one needs no Save settings.")) {
+				saveFailed = !Settings::SavePinnedShow(on);
+			}
+			if (!g.showWidget) {
+				FamilyUI::Wrapped(kOff, "The whole widget is switched off, so this row is hidden too. Show the widget is on the General page.");
+			}
+			if (FamilyUI::SearchBox(search, kSearchHint)) {
+				Found();
+			} else {
+				ImGui::Spacing();
+				DragButton();
+				PinnedGroups();
+			}
+			SaveBar(Settings::RestorePinnedDefaults, "Restore the pinned items' defaults");
 		}
 
 		// Its own tab too: Tom looked for it in the tabs first.
@@ -2194,6 +2726,7 @@ namespace SettingsUI
 		SKSEMenuFramework::SetSection("Needs Widget AIO");
 		SKSEMenuFramework::AddSectionItem("General", RenderGeneral);
 		SKSEMenuFramework::AddSectionItem("Icons", RenderIcons);
+		SKSEMenuFramework::AddSectionItem("Pinned items", RenderPinned);
 		dragWindow = SKSEMenuFramework::AddWindow(RenderDrag);
 		if (dragWindow) {
 			SKSEMenuFramework::AddSectionItem("Drag icons", RenderDragTab);

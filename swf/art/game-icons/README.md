@@ -6,6 +6,20 @@ page and in the release README.
 
 | Icon | File | Artist | Source |
 |---|---|---|---|
+| Pinned items: lockpicks (3.2) | `delapouite_lockpicks.svg` | Delapouite | https://game-icons.net/1x1/delapouite/lockpicks.html |
+| Pinned items: gold (3.2) | `delapouite_two-coins.svg` | Delapouite | https://game-icons.net/1x1/delapouite/two-coins.html |
+| Pinned items: health potions (3.2) | `delapouite_health-potion.svg` | Delapouite | https://game-icons.net/1x1/delapouite/health-potion.html |
+| Pinned items: magicka potions (3.2) | `lorc_standing-potion.svg` | Lorc | https://game-icons.net/1x1/lorc/standing-potion.html |
+| Pinned items: stamina potions (3.2) | `lorc_round-bottom-flask.svg` | Lorc | https://game-icons.net/1x1/lorc/round-bottom-flask.html |
+| Pinned items: blood potions (3.2) | `skoll_fangs.svg` | Skoll | https://game-icons.net/1x1/skoll/fangs.html |
+| Pinned items: poisons (3.2) | `lorc_poison-bottle.svg` | Lorc | https://game-icons.net/1x1/lorc/poison-bottle.html |
+| Pinned items: resistance potions (3.2) | `lorc_magic-shield.svg` | Lorc | https://game-icons.net/1x1/lorc/magic-shield.html |
+| Pinned items: cures (3.2) | `lorc_bandage-roll.svg` | Lorc | https://game-icons.net/1x1/lorc/bandage-roll.html |
+| Pinned items: boosts (3.2) | `lorc_muscle-up.svg` | Lorc | https://game-icons.net/1x1/lorc/muscle-up.html |
+| Pinned items: invisibility potions (3.2) | `lorc_magic-swirl.svg` | Lorc | https://game-icons.net/1x1/lorc/magic-swirl.html |
+| Pinned items: arrows (3.2) | `lorc_arrow-cluster.svg` | Lorc | https://game-icons.net/1x1/lorc/arrow-cluster.html |
+| Pinned items: soul gems (3.2) | `lorc_floating-crystal.svg` | Lorc | https://game-icons.net/1x1/lorc/floating-crystal.html |
+| Pinned items: torches (3.2) | `delapouite_torch.svg` | Delapouite | https://game-icons.net/1x1/delapouite/torch.html |
 | Hunger | `lorc_chicken-leg.svg` | Lorc | https://game-icons.net/1x1/lorc/chicken-leg.html |
 | Cold | `lorc_snowflake-2.svg` | Lorc | https://game-icons.net/1x1/lorc/snowflake-2.html |
 | Fatigue | `delapouite_night-sleep.svg` | Delapouite | https://game-icons.net/1x1/delapouite/night-sleep.html |

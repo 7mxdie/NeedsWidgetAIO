@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Needs.h"
+#include "PinnedItems.h"
 
 #include <map>
 
@@ -37,7 +38,8 @@ namespace Settings
 		// without .swf; empty is the icon's own.
 		std::string art;
 		// 3.0 (Fable's ideas, Tom: "add them all"). iWhere: 0 anywhere, 1 only outdoors, 2 only
-		// indoors. iGroup: 0 the main row or column, 1 the second one (General::line2X/Y).
+		// indoors. iGroup: 0 the main row or column, 1 the second one (General::line2X/Y),
+		// 2 on its own (3.2, brianadragon): at its own X and Y while the others stay lined up and close up.
 		int where{ 0 };
 		int group{ 0 };
 		// 3.1 (FutureFerrari: each icon its own colours, "Light Level yellow when bright, dark blue in
@@ -106,8 +108,67 @@ namespace Settings
 		return order;
 	}
 
+	// 3.2 Pinned items: the row of counts (PinnedItems.h), its own section [Pinned]. Kept inside
+	// General so it is saved, undone and compared along with it, but a preset without a [Pinned]
+	// section, the Default preset and "Restore General's defaults" all leave it alone.
+	struct PinnedItem
+	{
+		bool          show{ false };
+		bool          ownLevels{ false };  // its own low and medium instead of the row's
+		int           low{ 3 };
+		int           medium{ 10 };
+		std::uint32_t color{ 0xFFFFFF };   // the picture's
+		std::string   art;                 // a picture in icons/; empty is the kind's own
+
+		bool operator==(const PinnedItem&) const = default;
+	};
+
+	// How much there is of something, for the number's colour.
+	enum class Stock : int
+	{
+		kHigh,
+		kMedium,
+		kLow,
+		kNone
+	};
+
+	struct Pinned
+	{
+		bool  show{ true };         // bShow. Off for someone who already used the mod before 3.2 (Load)
+		float x{ 96.6f };           // fPosX, fPosY: the first item's centre, percent of the visible screen
+		float y{ 80.0f };
+		float size{ 55.0f };        // fSize, percent; an item is 64 units at 100, as an icon is
+		float opacity{ 100.0f };
+		bool  column{ false };      // bColumn
+		int   grow{ 1 };            // iGrow: 0 right (down) from the position, 1 left (up), 2 both ways
+		float spacing{ 12.0f };     // fSpacing, percent of an item
+		bool  frame{ true };        // bFrame: the icon style's own frame behind each
+		int   numberPlace{ 0 };     // iNumberPlace: 0 the corner, 1 under, 2 beside
+		float numberSize{ 150.0f }; // fNumberSize
+		int   when{ 0 };            // iWhen: 0 always, 1 for showFor seconds after a count changes
+		float showFor{ 6.0f };      // fShowFor
+		bool  hideInCombat{ false };
+		bool  hideNone{ false };    // bHideNone: leave out what you have none of
+		bool  dimNone{ true };      // bDimNone: or fade its picture
+		bool  colorPictures{ true };  // bColorPictures: each kind its own colour
+		bool  colorNumbers{ true };   // bColorNumbers: the number by how many are left
+		int   low{ 3 };             // iLowUpTo: 1 to this is low
+		int   medium{ 10 };         // iMediumUpTo: and to this is medium, more is high
+		std::array<std::uint32_t, 4> stockColors{ 0xF4F1E8, 0xF2D06B, 0xFF9548, 0xFF4632 };  // sHighColor, sMediumColor, sLowColor, sNoneColor
+		int   blood{ 0 };           // iBloodFor: 0 only while you're a vampire, 1 always
+		std::array<PinnedItem, PinnedItems::kKinds> items{ DefaultItems() };  // in Kind order
+		std::array<int, PinnedItems::kKinds>        order{ DefaultPlaces() };  // sOrder, first at the position
+
+		static std::array<PinnedItem, PinnedItems::kKinds> DefaultItems();
+		static std::array<int, PinnedItems::kKinds>        DefaultPlaces();
+		Stock StockOf(std::uint32_t a_kind, int a_count) const;
+
+		bool operator==(const Pinned&) const = default;
+	};
+
 	struct General
 	{
+		Pinned pinned;
 		// The whole widget on or off (bShowWidget). Off hides every icon and changes nothing else.
 		// A preset never changes it.
 		bool        showWidget{ true };
@@ -139,7 +200,7 @@ namespace Settings
 		float       numberX{ 0.0f };
 		bool        numberTint{ false };  // colour the number like its icon
 		bool        numberEdge{ true };   // a dark edge round the number (phbd01, 2.3.0)
-		int         numberShows{ 0 };     // 0 the percent, 1 the stage's name (TEST10), 2 game hours until the worst stage (3.0)
+		int         numberShows{ 0 };     // 0 the percent, 1 the stage's name (TEST10), 2 game hours until the worst stage (3.0), 3 the icon's name, 4 its name and stage (3.2, sparklingsliver)
 		int         numberAlign{ 0 };     // 0 centred under the icon, 1 starts at it, 2 ends at it (phbd01, vertical HUDs)
 		// HjalmarSeavuulf, 2026-10-27 (sight): the numbers' font, one of the game's own
 		// (fontconfig.txt names, so a font mod still applies), and their letter case.
@@ -256,12 +317,14 @@ namespace Settings
 		std::filesystem::path           file;
 		General                         general;
 		std::array<Icon, Needs::kCount> icons;
+		bool                            hasPinned{ false };  // it has a [Pinned] section; without one the player's row stays
 	};
 
 	void    Load();
 	bool    Save();                           // writes only what differs from the defaults; false if the file couldn't be written
 	bool    SaveShown(Needs::Id a_id);        // keeps that icon's Show this icon now, and leaves every other unsaved change unsaved
 	bool    SaveShowWidget(bool a_show);      // sets Show the widget and keeps it now, the same way (the hotkey and the General page)
+	bool    SavePinnedShow(bool a_show);      // the same for the pinned row's own switch
 	bool    SaveStyleOffered();               // the UI-mod style offer was answered: kept now, the same way
 	// One disease's picture (every spell of that disease at once); empty = its own. Kept now, the same way.
 	bool    SaveDiseaseArt(const std::vector<std::string>& a_keys, const std::string& a_art);
@@ -277,6 +340,7 @@ namespace Settings
 	void    ShowAllNumbers(bool a_show);       // every icon's "Show the number" at once
 	void    RestoreDefaults(Needs::Id a_id);  // that icon only; Save makes it stick
 	void    RestoreGeneralDefaults();
+	void    RestorePinnedDefaults();
 	Icon    Get(Needs::Id a_id);
 	void    Set(Needs::Id a_id, const Icon& a_icon);
 	General GetGeneral();

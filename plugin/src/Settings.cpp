@@ -156,7 +156,7 @@ namespace Settings
 			i.numberY = ReadFloat(a_file, section, L"fNumberY", a_fallback.numberY);
 			i.fineUpTo = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iFineUpTo", static_cast<float>(a_fallback.fineUpTo))), -1, 5);
 			i.where = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iWhere", static_cast<float>(a_fallback.where))), 0, 2);
-			i.group = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iGroup", static_cast<float>(a_fallback.group))), 0, 1);
+			i.group = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iGroup", static_cast<float>(a_fallback.group))), 0, 2);
 			i.colors = std::clamp(static_cast<int>(ReadFloat(a_file, section, L"iColors", static_cast<float>(a_fallback.colors))), -1, 4);
 			for (std::size_t k = 0; k < i.ownColors.size(); ++k) {
 				i.ownColors[k] = ReadColor(a_file, section, std::format(L"sStage{}Color", k).c_str(), a_fallback.ownColors[k]);
@@ -301,9 +301,86 @@ namespace Settings
 			return out;
 		}
 
+		// [Pinned] (3.2). sOrder is a list of the kinds' names; one it leaves out keeps its usual place at the end.
+		Pinned ReadPinned(const std::wstring& a_file, const Pinned& a_fallback)
+		{
+			const std::wstring s = L"Pinned";
+			Pinned             p = a_fallback;
+			const auto         whole = [&](const wchar_t* a_key, int a_old, int a_min, int a_max) {
+				return std::clamp(static_cast<int>(ReadFloat(a_file, s, a_key, static_cast<float>(a_old))), a_min, a_max);
+			};
+			p.show = ReadBool(a_file, s, L"bShow", p.show);
+			p.x = std::clamp(ReadFloat(a_file, s, L"fPosX", p.x), 0.0f, 100.0f);
+			p.y = std::clamp(ReadFloat(a_file, s, L"fPosY", p.y), 0.0f, 100.0f);
+			p.size = std::clamp(ReadFloat(a_file, s, L"fSize", p.size), 20.0f, 300.0f);
+			p.opacity = std::clamp(ReadFloat(a_file, s, L"fOpacity", p.opacity), 0.0f, 100.0f);
+			p.column = ReadBool(a_file, s, L"bColumn", p.column);
+			p.grow = whole(L"iGrow", p.grow, 0, 2);
+			p.spacing = std::clamp(ReadFloat(a_file, s, L"fSpacing", p.spacing), 0.0f, 300.0f);
+			p.frame = ReadBool(a_file, s, L"bFrame", p.frame);
+			p.numberPlace = whole(L"iNumberPlace", p.numberPlace, 0, 2);
+			p.numberSize = std::clamp(ReadFloat(a_file, s, L"fNumberSize", p.numberSize), 50.0f, 400.0f);
+			p.when = whole(L"iWhen", p.when, 0, 1);
+			p.showFor = std::clamp(ReadFloat(a_file, s, L"fShowFor", p.showFor), 1.0f, 60.0f);
+			p.hideInCombat = ReadBool(a_file, s, L"bHideInCombat", p.hideInCombat);
+			p.hideNone = ReadBool(a_file, s, L"bHideNone", p.hideNone);
+			p.dimNone = ReadBool(a_file, s, L"bDimNone", p.dimNone);
+			p.colorPictures = ReadBool(a_file, s, L"bColorPictures", p.colorPictures);
+			p.colorNumbers = ReadBool(a_file, s, L"bColorNumbers", p.colorNumbers);
+			p.low = whole(L"iLowUpTo", p.low, 1, 99999);
+			p.medium = (std::max)(p.low, whole(L"iMediumUpTo", p.medium, 1, 99999));
+			p.stockColors = { ReadColor(a_file, s, L"sHighColor", p.stockColors[0]), ReadColor(a_file, s, L"sMediumColor", p.stockColors[1]),
+				ReadColor(a_file, s, L"sLowColor", p.stockColors[2]), ReadColor(a_file, s, L"sNoneColor", p.stockColors[3]) };
+			p.blood = whole(L"iBloodFor", p.blood, 0, 1);
+			for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+				auto&      item = p.items[k];
+				const auto key = Wide(PinnedItems::Info(k).key);
+				item.show = ReadBool(a_file, s, (L"b" + key).c_str(), item.show);
+				item.ownLevels = ReadBool(a_file, s, (L"b" + key + L"OwnLimits").c_str(), item.ownLevels);
+				item.low = whole((L"i" + key + L"LowUpTo").c_str(), item.low, 1, 99999);
+				item.medium = (std::max)(item.low, whole((L"i" + key + L"MediumUpTo").c_str(), item.medium, 1, 99999));
+				item.color = ReadColor(a_file, s, (L"s" + key + L"Color").c_str(), item.color);
+				if (const auto art = ReadString(a_file, s, (L"s" + key + L"Picture").c_str()); !art.empty()) {
+					item.art = art == L"-" ? std::string() : std::filesystem::path(art).string();
+				}
+			}
+			if (const auto text = ReadString(a_file, s, L"sOrder"); !text.empty()) {
+				std::array<bool, PinnedItems::kKinds> seen{};
+				std::vector<int>                      order;
+				std::wstringstream                    in(text);
+				std::wstring                          name;
+				const auto                            add = [&](std::uint32_t a_kind) {
+					if (!seen[a_kind]) {
+						seen[a_kind] = true;
+						order.push_back(static_cast<int>(a_kind));
+					}
+				};
+				while (std::getline(in, name, L',')) {
+					for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+						if (_wcsicmp(name.c_str(), Wide(PinnedItems::Info(k).key).c_str()) == 0) {
+							add(k);
+						}
+					}
+				}
+				for (const auto k : a_fallback.order) {
+					add(static_cast<std::uint32_t>(k));
+				}
+				std::ranges::copy(order, p.order.begin());
+			}
+			return p;
+		}
+
+		// Whether a file says anything about the row at all.
+		bool HasPinned(const std::wstring& a_file)
+		{
+			wchar_t buf[8]{};
+			return GetPrivateProfileSectionW(L"Pinned", buf, 8, a_file.c_str()) > 0;
+		}
+
 		General ReadGeneral(const std::wstring& a_file, const General& a_fallback)
 		{
 			General g;
+			g.pinned = ReadPinned(a_file, a_fallback.pinned);
 			g.showWidget = ReadBool(a_file, L"General", L"bShowWidget", a_fallback.showWidget);
 			g.diseaseOrderCaught = ReadBool(a_file, L"General", L"bDiseasesInOrderCaught", a_fallback.diseaseOrderCaught);
 			g.diseaseEach = ReadBool(a_file, L"General", L"bOneIconPerDisease", a_fallback.diseaseEach);
@@ -376,7 +453,7 @@ namespace Settings
 			g.numberX = std::clamp(ReadFloat(a_file, L"General", L"fNumberX", a_fallback.numberX), -200.0f, 200.0f);
 			g.numberTint = ReadBool(a_file, L"General", L"bNumberTint", a_fallback.numberTint);
 			g.numberEdge = ReadBool(a_file, L"General", L"bNumberEdge", a_fallback.numberEdge);
-			g.numberShows = std::clamp(static_cast<int>(ReadFloat(a_file, L"General", L"iNumberShows", static_cast<float>(a_fallback.numberShows))), 0, 2);
+			g.numberShows = std::clamp(static_cast<int>(ReadFloat(a_file, L"General", L"iNumberShows", static_cast<float>(a_fallback.numberShows))), 0, 4);
 			g.numberFont = std::clamp(static_cast<int>(ReadFloat(a_file, L"General", L"iNumberFont", static_cast<float>(a_fallback.numberFont))), 0, 5);
 			g.numberCase = std::clamp(static_cast<int>(ReadFloat(a_file, L"General", L"iNumberCase", static_cast<float>(a_fallback.numberCase))), 0, 2);
 			g.meterDrains = ReadBool(a_file, L"General", L"bMeterDrains", a_fallback.meterDrains);
@@ -545,8 +622,55 @@ namespace Settings
 			return true;
 		}
 
+		void WritePinned(const std::wstring& a_file, const Pinned& a_p)
+		{
+			const wchar_t* s = L"Pinned";
+			const auto     flag = [&](const wchar_t* a_key, bool a_on) { Write(a_file, s, a_key, a_on ? L"1" : L"0"); };
+			flag(L"bShow", a_p.show);
+			Write(a_file, s, L"fPosX", Number(a_p.x));
+			Write(a_file, s, L"fPosY", Number(a_p.y));
+			Write(a_file, s, L"fSize", Number(a_p.size));
+			Write(a_file, s, L"fOpacity", Number(a_p.opacity));
+			flag(L"bColumn", a_p.column);
+			Write(a_file, s, L"iGrow", std::to_wstring(a_p.grow));
+			Write(a_file, s, L"fSpacing", Number(a_p.spacing));
+			flag(L"bFrame", a_p.frame);
+			Write(a_file, s, L"iNumberPlace", std::to_wstring(a_p.numberPlace));
+			Write(a_file, s, L"fNumberSize", Number(a_p.numberSize));
+			Write(a_file, s, L"iWhen", std::to_wstring(a_p.when));
+			Write(a_file, s, L"fShowFor", Number(a_p.showFor));
+			flag(L"bHideInCombat", a_p.hideInCombat);
+			flag(L"bHideNone", a_p.hideNone);
+			flag(L"bDimNone", a_p.dimNone);
+			flag(L"bColorPictures", a_p.colorPictures);
+			flag(L"bColorNumbers", a_p.colorNumbers);
+			Write(a_file, s, L"iLowUpTo", std::to_wstring(a_p.low));
+			Write(a_file, s, L"iMediumUpTo", std::to_wstring(a_p.medium));
+			Write(a_file, s, L"sHighColor", Hex(a_p.stockColors[0]));
+			Write(a_file, s, L"sMediumColor", Hex(a_p.stockColors[1]));
+			Write(a_file, s, L"sLowColor", Hex(a_p.stockColors[2]));
+			Write(a_file, s, L"sNoneColor", Hex(a_p.stockColors[3]));
+			Write(a_file, s, L"iBloodFor", std::to_wstring(a_p.blood));
+			std::wstring order;
+			for (const auto k : a_p.order) {
+				order += (order.empty() ? L"" : L",") + Wide(PinnedItems::Info(static_cast<std::uint32_t>(k)).key);
+			}
+			Write(a_file, s, L"sOrder", order);
+			for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+				const auto& item = a_p.items[k];
+				const auto  key = Wide(PinnedItems::Info(k).key);
+				flag((L"b" + key).c_str(), item.show);
+				flag((L"b" + key + L"OwnLimits").c_str(), item.ownLevels);
+				Write(a_file, s, (L"i" + key + L"LowUpTo").c_str(), std::to_wstring(item.low));
+				Write(a_file, s, (L"i" + key + L"MediumUpTo").c_str(), std::to_wstring(item.medium));
+				Write(a_file, s, (L"s" + key + L"Color").c_str(), Hex(item.color));
+				Write(a_file, s, (L"s" + key + L"Picture").c_str(), item.art.empty() ? std::wstring(L"-") : Wide(item.art));
+			}
+		}
+
 		void WriteGeneral(const std::wstring& a_file, const General& a_g)
 		{
+			WritePinned(a_file, a_g.pinned);
 			Write(a_file, L"General", L"bShowWidget", a_g.showWidget ? L"1" : L"0");
 			Write(a_file, L"General", L"bOneIconPerDisease", a_g.diseaseEach ? L"1" : L"0");
 			for (const auto& [key, art] : a_g.diseaseArt) {
@@ -663,6 +787,19 @@ namespace Settings
 			a_general.diseaseEach = a_keep.diseaseEach;
 			a_general.diseaseArt = a_keep.diseaseArt;
 			a_general.styleOffered = a_keep.styleOffered;
+			// Nor the pinned row (3.2): a preset can place and style it, not turn it on or off.
+			a_general.pinned.show = a_keep.pinned.show;
+			return a_general;
+		}
+
+		// The same, for a preset or the defaults with nothing to say about the pinned row: the
+		// player's stays exactly as it is (3.2, unlike every other key a preset leaves out).
+		General WithPinned(General a_general, const General& a_keep, bool a_has)
+		{
+			a_general = WithSwitch(std::move(a_general), a_keep);
+			if (!a_has) {
+				a_general.pinned = a_keep.pinned;
+			}
 			return a_general;
 		}
 
@@ -682,6 +819,7 @@ namespace Settings
 				p.name = Utf8(name.empty() ? entry.path().stem().wstring() : name);
 				p.note = Utf8(ReadString(file, L"Preset", L"sNote"));
 				p.general = ReadGeneral(file, defaultGeneral);
+				p.hasPinned = HasPinned(file);
 				for (std::uint32_t id = 0; id < Needs::kCount; ++id) {
 					p.icons[id] = ReadIcon(file, static_cast<Needs::Id>(id), defaults[id]);
 				}
@@ -717,6 +855,13 @@ namespace Settings
 		}
 		defaultGeneral = ReadGeneral(defaultsFile, General{});
 		currentGeneral = ReadGeneral(customFile, defaultGeneral);
+		// Tom, 2026-12-26: on for new players, off for anyone who has already set the mod up. Their
+		// saved file has no [Pinned]; one written since 3.2 always has (SaveLocked).
+		std::error_code missing;
+		if (!HasPinned(customFile) && std::filesystem::exists(customFile, missing)) {
+			currentGeneral.pinned.show = false;
+			logs::info("pinned items: off, the saved settings are from before 3.2");
+		}
 		style = ReadStyle(defaultsFile);
 		// The middle of the built-in needs' default layout, so an addon doesn't move
 		// where everyone's group scales about.
@@ -736,6 +881,10 @@ namespace Settings
 		if (currentGeneral.colors == ColorScheme::kCustom) {
 			const auto& c = currentGeneral.customColors;
 			logs::info("custom colours {:06X} {:06X} {:06X} {:06X} {:06X} {:06X}", c[0], c[1], c[2], c[3], c[4], c[5]);
+		}
+		{
+			const auto& p = currentGeneral.pinned;
+			logs::info("pinned items: {}, at {:.1f}, {:.1f}, size {:.0f}, low up to {}, medium up to {}", p.show ? "on" : "off", p.x, p.y, p.size, p.low, p.medium);
 		}
 		logs::info("all icons: size {:.0f}, moved {:.1f}, {:.1f}, scaled about {:.1f}, {:.1f}",
 			currentGeneral.groupSize, currentGeneral.groupX, currentGeneral.groupY, anchorX, anchorY);
@@ -762,6 +911,9 @@ namespace Settings
 			}
 			WriteIcon(file, static_cast<Needs::Id>(id), current[id]);
 			++sections;
+		}
+		if (sections > 0 && currentGeneral == defaultGeneral) {
+			WritePinned(file, currentGeneral.pinned);  // or next time this file would look older than 3.2
 		}
 		bool written = true;
 		if (sections > 0) {
@@ -829,6 +981,23 @@ namespace Settings
 		return written;
 	}
 
+	bool SavePinnedShow(bool a_show)
+	{
+		std::scoped_lock l(lock);
+		currentGeneral.pinned.show = a_show;
+		const auto liveIcons = current;
+		const auto liveGeneral = currentGeneral;
+		current = saved;
+		currentGeneral = savedGeneral;
+		currentGeneral.pinned.show = a_show;
+		const bool written = SaveLocked();
+		current = liveIcons;
+		currentGeneral = liveGeneral;
+		dirty = true;
+		logs::info("pinned items switched {}{}", a_show ? "on" : "off", written ? "" : " (could not save it)");
+		return written;
+	}
+
 	bool SaveStyleOffered()
 	{
 		std::scoped_lock l(lock);
@@ -886,7 +1055,7 @@ namespace Settings
 	void ApplyPreset(const Preset& a_preset)
 	{
 		std::scoped_lock l(lock);
-		currentGeneral = WithSwitch(a_preset.general, currentGeneral);
+		currentGeneral = WithPinned(a_preset.general, currentGeneral, a_preset.hasPinned);
 		current = a_preset.icons;
 		dirty = true;
 		logs::info("preset applied: {}", a_preset.name);
@@ -895,13 +1064,13 @@ namespace Settings
 	bool IsInUse(const Preset& a_preset)
 	{
 		std::scoped_lock l(lock);
-		return currentGeneral == WithSwitch(a_preset.general, currentGeneral) && current == a_preset.icons;
+		return currentGeneral == WithPinned(a_preset.general, currentGeneral, a_preset.hasPinned) && current == a_preset.icons;
 	}
 
 	bool MatchesDefaults()
 	{
 		std::scoped_lock l(lock);
-		return currentGeneral == WithSwitch(defaultGeneral, currentGeneral) && current == defaults;
+		return currentGeneral == WithPinned(defaultGeneral, currentGeneral, false) && current == defaults;
 	}
 
 	std::filesystem::path ExportPreset()
@@ -1032,7 +1201,7 @@ namespace Settings
 	void RestoreAllDefaults()
 	{
 		std::scoped_lock l(lock);
-		currentGeneral = WithSwitch(defaultGeneral, currentGeneral);  // the Default preset
+		currentGeneral = WithPinned(defaultGeneral, currentGeneral, false);  // the Default preset
 		current = defaults;
 		dirty = true;
 	}
@@ -1050,9 +1219,53 @@ namespace Settings
 	{
 		std::scoped_lock l(lock);
 		auto keep = std::move(currentGeneral.diseaseArt);  // not on the General page
+		const auto pinned = currentGeneral.pinned;  // has its own page and its own button
 		currentGeneral = defaultGeneral;
 		currentGeneral.diseaseArt = std::move(keep);
+		currentGeneral.pinned = pinned;
 		dirty = true;
+	}
+
+	void RestorePinnedDefaults()
+	{
+		std::scoped_lock l(lock);
+		const bool show = currentGeneral.pinned.show;
+		currentGeneral.pinned = defaultGeneral.pinned;
+		currentGeneral.pinned.show = show;
+		dirty = true;
+	}
+
+	std::array<PinnedItem, PinnedItems::kKinds> Pinned::DefaultItems()
+	{
+		std::array<PinnedItem, PinnedItems::kKinds> items{};
+		for (std::uint32_t k = 0; k < PinnedItems::kKinds; ++k) {
+			const auto& info = PinnedItems::Info(k);
+			items[k].show = info.show;
+			items[k].color = info.color;
+			if (info.low > 0) {
+				items[k].ownLevels = true;
+				items[k].low = info.low;
+				items[k].medium = info.medium;
+			}
+		}
+		return items;
+	}
+
+	std::array<int, PinnedItems::kKinds> Pinned::DefaultPlaces()
+	{
+		std::array<int, PinnedItems::kKinds> order{};
+		for (int k = 0; k < static_cast<int>(PinnedItems::kKinds); ++k) {
+			order[k] = k;
+		}
+		return order;
+	}
+
+	Stock Pinned::StockOf(std::uint32_t a_kind, int a_count) const
+	{
+		const auto& item = items[a_kind];
+		const int   lowTo = item.ownLevels ? item.low : low;
+		const int   mediumTo = item.ownLevels ? item.medium : medium;
+		return a_count <= 0 ? Stock::kNone : a_count <= lowTo ? Stock::kLow : a_count <= mediumTo ? Stock::kMedium : Stock::kHigh;
 	}
 
 	Icon Get(Needs::Id a_id)

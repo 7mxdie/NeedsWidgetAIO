@@ -3,6 +3,7 @@
 #include "Hotkey.h"
 #include "HudLayer.h"
 #include "Needs.h"
+#include "PinnedItems.h"
 #include "Settings.h"
 #include "SettingsUI.h"
 #include "Styles.h"
@@ -24,6 +25,7 @@ namespace
 			break;
 		case SKSE::MessagingInterface::kDataLoaded:
 			Needs::Init();
+			PinnedItems::Init();
 			SettingsUI::RegisterNeeds();
 			HudLayer::Register();
 			Hotkey::Init();
@@ -34,6 +36,7 @@ namespace
 		case SKSE::MessagingInterface::kPostLoadGame:
 		case SKSE::MessagingInterface::kNewGame:
 			HudLayer::SetGameLoading(false);
+			PinnedItems::MarkChanged();
 			HudLayer::Show();
 			break;
 		default:

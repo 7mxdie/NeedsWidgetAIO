@@ -3,7 +3,7 @@ includes("lib/commonlibsse-ng")
 
 -- set project constants
 set_project("NeedsWidget")
-set_version("3.1.0")
+set_version("3.2.0")
 set_languages("c++23")
 set_warnings("allextra")
 

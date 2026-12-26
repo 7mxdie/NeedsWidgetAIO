@@ -24,6 +24,7 @@ Then reopens the zip and checks every entry against its source by SHA-256.
 
 import hashlib
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -36,8 +37,12 @@ PICTURES = ["hunger", "cold", "fatigue", "stress", "dirt", "encumbrance", "thirs
 sys.path.insert(0, os.path.join(HERE, "swf", "art"))
 import alternatives  # noqa: E402
 PICTURES = PICTURES + list(alternatives.ALTERNATIVES)
+# 3.2 Pinned items: whatever pictures the dll names. The first 3.2.0 zip passed every check without them.
+with open(os.path.join(HERE, "plugin", "src", "PinnedItems.cpp"), encoding="utf-8") as _f:
+    PINNED = re.findall(r'"(pinned_\w+)"', _f.read())
+PICTURES = PICTURES + PINNED
 # Extra icons the main mod ships (docs/EXTRA-ICONS.md); their art is in PICTURES.
-EXTRA_ICONS = ["Light Level", "Lantern Fuel", "Wounds", "Injury", "Vampire", "Magic Debuffs", "Bard - Lute", "Bard - Flute", "Bard - Drum", "Strength", "Agility", "Intelligence", "Temperature", "Werewolf", "Homesick", "Teeth", "Skooma", "Drunk", "Disease 2", "Disease 3", "Disease 4", "Disease 5", "Disease 6"]
+EXTRA_ICONS = ["Light Level", "Lantern Fuel", "Wounds", "Injury", "Vampire", "Magic Debuffs", "Bard - Lute", "Bard - Flute", "Bard - Drum", "Strength", "Agility", "Intelligence", "Temperature", "Werewolf", "Homesick", "Teeth", "Skooma", "Drunk", "Skin Wetness", "Gear Wetness", "Disease 2", "Disease 3", "Disease 4", "Disease 5", "Disease 6"]
 FILES = {
     "SKSE/Plugins/NeedsWidget.dll": os.path.join(HERE, "plugin", "build", "windows", "x64", "release", "NeedsWidget.dll"),
     "SKSE/Plugins/NeedsWidget.ini": os.path.join(HERE, "plugin", "dist", "SKSE", "Plugins", "NeedsWidget.ini"),
@@ -77,6 +82,14 @@ def main():
     for arc, src in FILES.items():
         if not os.path.isfile(src):
             sys.exit("missing: %s" % src)
+    # Every picture an icon file or the dll asks for has to be in the zip.
+    wanted = set(PINNED)
+    for name in EXTRA_ICONS:
+        with open(FILES["SKSE/Plugins/NeedsWidget/Icons/%s.ini" % name], encoding="utf-8") as f:
+            wanted.update(re.findall(r"^sArt\s*=\s*([\w-]+)", f.read(), re.M))
+    lost = [w for w in sorted(wanted) if "Interface/NeedsWidget/icons/%s.swf" % w not in FILES]
+    if lost or len(PINNED) != 14:
+        sys.exit("pictures not in the zip: %s (%d pinned)" % (lost, len(PINNED)))
 
     out_dir = os.path.join(HERE, "Release", label)
     os.makedirs(out_dir, exist_ok=True)

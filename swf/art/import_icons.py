@@ -56,6 +56,21 @@ ICONS = {
     "teeth": "lorc_tooth",               # Claude, 2026-12-19 (Toothbrushes of Tamriel, RoCCrusader94EU), for Tom to confirm
     "skooma": "lorc_bottle-vapors",      # Claude, 2026-12-19 (Skyrim on Skooma, renatornt2821), for Tom to confirm
     "drunk": "lorc_beer-stein",          # Claude, 2026-12-19 (Animated Inebriation, renatornt2821), for Tom to confirm
+    # 3.2 Pinned items (PinnedItems.cpp). Tom kept them all, 2026-12-26. Never our own drawings: the page says real people drew them all.
+    "pinned_lockpicks": "delapouite_lockpicks",
+    "pinned_health": "delapouite_health-potion",
+    "pinned_magicka": "lorc_standing-potion",
+    "pinned_stamina": "lorc_round-bottom-flask",
+    "pinned_blood": "skoll_fangs",
+    "pinned_poisons": "lorc_poison-bottle",
+    "pinned_resist": "lorc_magic-shield",
+    "pinned_cures": "lorc_bandage-roll",
+    "pinned_boosts": "lorc_muscle-up",
+    "pinned_invisibility": "lorc_magic-swirl",
+    "pinned_arrows": "lorc_arrow-cluster",
+    "pinned_soulgems": "lorc_floating-crystal",
+    "pinned_torches": "delapouite_torch",
+    "pinned_gold": "delapouite_two-coins",
     "magicdebuffs": "lorc_cursed-star",  # Claude, 2026-10-27 (CenteredSword, Rogues 'n Raiders)  # Claude, 2026-10-27 (Raynor1511), for Tom to confirm
 }
 # 3.0: the alternative pictures players can pick for any icon (alternatives.py).

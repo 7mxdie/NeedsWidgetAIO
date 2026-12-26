@@ -1,4 +1,4 @@
-Needs Widget AIO 3.1.0
+Needs Widget AIO 3.2.0
 by mxdie (Tom)
 
 Shows your needs as icons on the HUD, from whichever needs mods you have:
@@ -6,7 +6,7 @@ Survival Mode, SunHelm, Last Seed, iNeed, Frostfall, Stress and Fear, Dirt and
 Blood, Bathing in Skyrim, Keep It Clean, DVSMP Survival Tweaks, Tears of Kyne,
 Immersive Needs, Realistic Needs and Diseases, Super Simple Needs, Simple Needs
 Expanded, Vitality Mode, Frostbite (.esp or .esl), Drink It Off and SunHelm - Wetness
-Addon, plus encumbrance from the game.
+Addon, plus encumbrance from the game (with Cobb Encumbrance, by its own stages).
 A need with no mod behind it just doesn't show.
 
 It also comes with icons that aren't needs:
@@ -32,6 +32,9 @@ It also comes with icons that aren't needs:
   Teeth         days since you last brushed, from Toothbrushes of Tamriel.
   Skooma        Skyrim on Skooma: high, Skooma Bliss, addicted or overdosed.
   Drunk         Animated Inebriation: tipsy up to blacking out.
+  Skin Wetness, Gear Wetness
+                SunHelm - Wetness Addon's two values on their own. Off until you turn
+                them on; the Wetness icon shows the wetter of the two.
   Disease 2-6   with "One icon per disease" on (Disease's section on the Icons page),
                 each further disease gets its own icon, named. Off, they aren't there.
 
@@ -57,7 +60,26 @@ Styles are files in SKSE/Plugins/NeedsWidget/Styles/, so other mods can add more
 Every icon can also show any of 131 other pictures (Icons page, Picture: grouped
 by icon, with a search box).
 
-New in 3.1:
+Pinned items: a small row that counts what you carry. Lockpicks and health, magicka
+and stamina potions to start with, plus blood potions while you're a vampire. Poisons,
+resistances, cures, boosts, invisibility, arrows, filled soul gems, torches and gold can
+be switched on. Potions are counted by what they do, so ones from other mods and ones
+you brew yourself count too. Each picture keeps its own colour; the number's colour says
+whether you're low, and you set what low, medium and high mean. It has its own page in
+the menu and its own place on the screen, and the needs' icons don't affect it. If you
+already used the mod before 3.2 it starts switched off: turn it on from its page.
+
+New in 3.2:
+  - Pinned items (above).
+  - An icon can sit on its own while the others stay in a row and close their gaps:
+    "On its own" in its section, or "just that icon" on the drag screen. Already placed
+    everything by hand? "Line up the rest" on the drag screen makes a row of them again.
+  - Numbers can show the icon's name, or its name and stage.
+  - Encumbrance follows Cobb Encumbrance's own stages when you have it.
+  - Wounds no longer stays red or bruised after the injury itself is gone.
+  - Skin Wetness and Gear Wetness icons (above).
+
+Also new in 3.1:
   - Each icon can have its own colours (its section on the Icons page).
   - Each icon can fade while its value stays the same, and comes back when it moves.
   - One icon per disease can keep each disease in the order you caught it, so its
@@ -124,6 +146,23 @@ widget can tint them, and given a soft dark edge.
   Teeth           Tooth                   by Lorc        https://game-icons.net/1x1/lorc/tooth.html
   Skooma          Bottle vapors           by Lorc        https://game-icons.net/1x1/lorc/bottle-vapors.html
   Drunk           Beer stein              by Lorc        https://game-icons.net/1x1/lorc/beer-stein.html
+
+Pinned items (same changes):
+
+  Health          Health potion           by Delapouite  https://game-icons.net/1x1/delapouite/health-potion.html
+  Magicka         Standing potion         by Lorc        https://game-icons.net/1x1/lorc/standing-potion.html
+  Stamina         Round bottom flask      by Lorc        https://game-icons.net/1x1/lorc/round-bottom-flask.html
+  Blood           Fangs                   by Skoll       https://game-icons.net/1x1/skoll/fangs.html
+  Poisons         Poison bottle           by Lorc        https://game-icons.net/1x1/lorc/poison-bottle.html
+  Resistance      Magic shield            by Lorc        https://game-icons.net/1x1/lorc/magic-shield.html
+  Cures           Bandage roll            by Lorc        https://game-icons.net/1x1/lorc/bandage-roll.html
+  Boosts          Muscle up               by Lorc        https://game-icons.net/1x1/lorc/muscle-up.html
+  Invisibility    Magic swirl             by Lorc        https://game-icons.net/1x1/lorc/magic-swirl.html
+  Arrows          Arrow cluster           by Lorc        https://game-icons.net/1x1/lorc/arrow-cluster.html
+  Soul gems       Floating crystal        by Lorc        https://game-icons.net/1x1/lorc/floating-crystal.html
+  Torches         Torch                   by Delapouite  https://game-icons.net/1x1/delapouite/torch.html
+  Lockpicks       Lockpicks               by Delapouite  https://game-icons.net/1x1/delapouite/lockpicks.html
+  Gold            Two coins               by Delapouite  https://game-icons.net/1x1/delapouite/two-coins.html
 
 Alternative pictures, picked per icon on the Icons page (same changes):
 

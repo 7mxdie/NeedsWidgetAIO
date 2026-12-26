@@ -36,6 +36,7 @@ public:
 	// its icons are (the UI thread), and the drag screen reads it (the render thread).
 	static void              WatchSpots(bool a_on) { watchSpots = a_on; }
 	static std::vector<Spot> Spots();
+	static constexpr std::uint32_t PINNED_SPOT = Needs::kCount;  // the pinned row's id among the spots: the whole row is one
 
 	// SKSE says when a save starts and finishes loading; no values are read in between.
 	static void SetGameLoading(bool a_on) { gameLoading = a_on; }
@@ -59,6 +60,7 @@ private:
 	static inline std::atomic_bool gameLoading{ false };  // between SKSE's kPreLoadGame and kPostLoadGame
 
 	std::string_view HiddenBy() const;  // empty when the widget should show, else why not
+	std::string_view HiddenByMenu(const Settings::General& a_general) const;  // the part of that the pinned row shares
 	bool InDecisionMenu() const;        // Sleep/Wait, inventory, barter, container or gift: with "show in menus", everything shows
 	float IconScale(Needs::Id a_id, const Settings::General& a_general) const;  // 1, or bigger at a bad stage (fGrowBad)
 	std::vector<Needs::Id> Line(int a_group, const Settings::General& a_general) const;  // the icons in a row or column, in order
@@ -102,6 +104,30 @@ private:
 	bool                            peekKey{ false };          // the peek key held (mode 2): the list beside the widget shows
 	std::array<std::string, Needs::kCount> peekLine{};         // each icon's line in that list, "" when not shown
 	std::string                     peekSent;                  // what the widget's list shows now
+
+	// 3.2 Pinned items: a row of its own, with its own reasons to hide.
+	struct PinSent
+	{
+		bool          visible{ false };
+		std::string   art;
+		std::uint32_t color{ 0 };
+		float         dx{ 0.0f };
+		float         dy{ 0.0f };
+		std::string   text;
+		std::uint32_t textColor{ 0 };
+		float         alpha{ -1.0f };
+
+		bool operator==(const PinSent&) const = default;
+	};
+	void UpdatePinned(float a_interval);
+	bool SendPinnedLook(const Settings::General& a_general);
+	std::array<PinSent, PinnedItems::kKinds> pinSent{};
+	std::array<int, PinnedItems::kKinds>     pinCounts{};
+	bool                                     pinCountsKnown{ false };
+	bool                                     pinLookPending{ true };
+	float                                    pinSinceChange{ 0.0f };  // seconds since a count moved
+	float                                    pinFade{ -1.0f };        // what the widget was last told: 0 hidden, 100 shown
+	std::string                              pinReason{ "?" };        // why it's hidden, for the log
 
 	void UpdateSpots();
 

@@ -29,6 +29,7 @@ namespace Needs
 		constexpr std::string_view SIMPLE_NEEDS = "Super Simple Needs.esp";
 		constexpr std::string_view RND = "RealisticNeedsandDiseases.esp";
 		constexpr std::string_view VITALITY_MODE = "VitalityMode.esp";
+		constexpr std::string_view COBB = "CobbEncumbrance.esp";
 		constexpr std::string_view SUNHELM_WETNESS = "SunHelmBitterChill.esp";  // SunHelm - Wetness Addon (Nexus 202995), ESL-flagged
 		// Frostfall's four ...ReadOnly globals are its own records, but in Update.esm's
 		// form ID space (master index 01 in Frostfall.esp; Update.esm has no such records).
@@ -127,6 +128,19 @@ namespace Needs
 		{
 			auto* player = RE::PlayerCharacter::GetSingleton();
 			return a_spell && player && player->HasSpell(a_spell);
+		}
+
+		// Whether any of that spell's effects is really on the player, not only the spell itself.
+		bool PlayerFeels(const RE::SpellItem* a_spell)
+		{
+			auto* player = RE::PlayerCharacter::GetSingleton();
+			auto* effects = player ? player->AsMagicTarget()->GetActiveEffectList() : nullptr;
+			if (!a_spell || !effects) {
+				return false;
+			}
+			return std::ranges::any_of(*effects, [&](const RE::ActiveEffect* a_effect) {
+				return a_effect && a_effect->spell == a_spell && a_effect->flags.none(RE::ActiveEffect::Flag::kInactive, RE::ActiveEffect::Flag::kDispelled);
+			});
 		}
 
 		// Whether anything the player wears has the keyword. Walks the inventory changes
@@ -923,12 +937,23 @@ namespace Needs
 		// a mod's other scripts read both the same way, so code that reads it can't tell.
 		std::optional<float> ScriptNumber(const RE::BSScript::Object& a_object, const std::string& a_name)
 		{
-			const auto* var = a_object.GetVariable(a_name.c_str());
-			if (!var && !a_name.starts_with("::")) {
-				var = a_object.GetVariable(std::format("::{}_var", a_name).c_str());
+			// "Name[3]" is one place in an array (3.2, Cobb Encumbrance's stages).
+			const auto        bracket = a_name.find('[');
+			const std::string name = a_name.substr(0, bracket);
+			const auto*       var = a_object.GetVariable(name.c_str());
+			if (!var && !name.starts_with("::")) {
+				var = a_object.GetVariable(std::format("::{}_var", name).c_str());
 			}
 			if (!var) {
 				return std::nullopt;
+			}
+			if (bracket != std::string::npos) {
+				const auto  at = static_cast<std::uint32_t>(std::atoi(a_name.c_str() + bracket + 1));
+				const auto* list = var->IsArray() ? var->GetArray().get() : nullptr;
+				if (!list || at >= list->size()) {
+					return std::nullopt;
+				}
+				var = &list->data()[at];
 			}
 			if (var->IsFloat()) {
 				return var->GetFloat();
@@ -1550,6 +1575,62 @@ namespace Needs
 			return s;
 		}
 
+		// Cobb Encumbrance (brianadragon, 2026-12-25: "it says my pack is light even though
+		// it's half full"). The weight is the same as above; what differs is where its stages start,
+		// which its MCM can change: pfStageThresholds (percent, 11 of them) and pbStageEnabled on
+		// CobbEncV2Alias, quest 003000 alias 0. Its rule: the highest switched-on threshold reached.
+		// By default 0 15 25 35 50 65 75 85 100 150 200, the last two off, and "about half full" at 35.
+		// Read from its script; not tested in game.
+		Source CobbEncumbranceSource()
+		{
+			Source s;
+			s.mod = "Cobb Encumbrance";
+			s.names = { "Light", "Half full", "Heavy", "Very heavy", "Nearly full", "Over-encumbered" };
+			if (!Loaded(COBB)) {
+				return s;
+			}
+			auto* quest = FindQuest("CobbEncumbrance", 0x003000, COBB);
+			if (!quest) {
+				return s;
+			}
+			constexpr std::size_t    STAGES = 11;
+			std::vector<std::string> variables;
+			for (std::size_t k = 0; k < STAGES; ++k) {
+				variables.push_back(std::format("pfStageThresholds[{}]", k));
+			}
+			for (std::size_t k = 0; k < STAGES; ++k) {
+				variables.push_back(std::format("pbStageEnabled[{}]", k));
+			}
+			auto watch = Watch(quest, 0, "CobbEncV2Alias", std::move(variables));
+			s.installed = true;
+			s.waiting = [watch] { return !Answered(watch); };
+			s.read = [watch, plain = EncumbranceSource()](Reading& r, std::string& why, std::string& extra) {
+				const auto got = Latest(watch);
+				if (got.size() < STAGES * 2 || !got[0]) {
+					why = "Cobb Encumbrance's stages can't be read yet.";
+					return false;  // the plain reading takes over
+				}
+				if (!plain.read(r, why, extra)) {
+					return false;
+				}
+				constexpr std::array<int, STAGES> OURS{ 0, 0, 0, 1, 1, 2, 3, 4, 5, 5, 5 };
+				const float                       burden = r.fraction * 100.0f;
+				float                             nearest = 0.0f;
+				std::size_t                       stage = 0;
+				for (std::size_t k = 0; k < STAGES; ++k) {
+					const bool on = !got[STAGES + k] || *got[STAGES + k] != 0.0f;
+					if (on && got[k] && burden >= *got[k] && *got[k] >= nearest) {
+						nearest = *got[k];
+						stage = k;
+					}
+				}
+				r.stage = OURS[stage];
+				extra = std::format(", Cobb's stage {} from {:.0f}%", stage, nearest);
+				return true;
+			};
+			return s;
+		}
+
 		// --- Extra icons from addon files (Extras.h, docs/EXTRA-ICONS.md) -----------------
 
 		// The latest answer from an extra icon's Papyrus function. The VM answers on its
@@ -1735,6 +1816,9 @@ namespace Needs
 		// Right Leg, Left Leg), indexed by rank. There's no value to read, so this scores what
 		// the player has: the worst injury plus a quarter of the rest, 0 (unhurt) to 5. The
 		// icon file gives the stages. Read from Wounds 4.0's esp and scripts; not tested in game.
+		// 3.2 (Davizko): Wounds itself asks whether the injury's effect is on you before it heals or
+		// worsens one, so a spell left behind without its effect (after beast form) stays for good and
+		// kept this icon red or bruised on a healthy character. An injury counts only while it is felt.
 
 		struct WoundSpell
 		{
@@ -1778,10 +1862,30 @@ namespace Needs
 			if (spells.empty()) {
 				return std::nullopt;
 			}
-			return [spells, infection](float& v, std::string&) {
+			// When each injury was last felt: the game drops and puts back effects for a moment (a load,
+			// changing form), and the icon shouldn't blink with it.
+			using Clock = std::chrono::steady_clock;
+			auto felt = std::make_shared<std::vector<Clock::time_point>>(spells.size());
+			auto left = std::make_shared<std::vector<bool>>(spells.size(), false);  // logged as left behind
+			return [spells, infection, felt, left](float& v, std::string&) {
+				constexpr auto   HOLD = 3s;
+				const auto       now = Clock::now();
 				std::vector<int> scores;
-				for (const auto& w : spells) {
+				for (std::size_t at = 0; at < spells.size(); ++at) {
+					const auto& w = spells[at];
 					if (!PlayerHas(w.spell)) {
+						(*felt)[at] = {};
+						(*left)[at] = false;
+						continue;
+					}
+					if (PlayerFeels(w.spell)) {
+						(*felt)[at] = now;
+						(*left)[at] = false;
+					} else if ((*felt)[at] == Clock::time_point{} || now - (*felt)[at] > HOLD) {
+						if (!(*left)[at]) {
+							(*left)[at] = true;
+							logs::info("Wounds: {} ({:08X}) is on you without its effect, so it isn't counted", w.spell->GetFullName(), w.spell->GetFormID());
+						}
 						continue;
 					}
 					int s = 0;
@@ -2639,7 +2743,7 @@ namespace Needs
 		};
 		sources[kStress] = { StressSource(), DrinkItOffSource() };
 		sources[kDirt] = { DirtAndBloodSource(), BathingSource(), KeepItCleanSource() };
-		sources[kEncumbrance] = { EncumbranceSource() };
+		sources[kEncumbrance] = { CobbEncumbranceSource(), EncumbranceSource() };
 		sources[kVitality] = { LastSeedVitalitySource() };
 		sources[kDisease] = { DiseaseSource() };
 		diseaseRank[kDisease] = 1;

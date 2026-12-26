@@ -249,6 +249,58 @@ function meterBox(c)
 }
 
 // 3.0 extras: stage pips, the trend arrow, the stage callout, the soft flash.
+// 3.2 Pinned items: five kinds in a row growing left from 96.6, 80, as the dll sends them.
+function pinSpot(x, y, wide, high)
+{
+	w.visibleArea = function()
+	{
+		return {x: x, y: y, w: wide, h: high, via: "probe"};
+	};
+	w.setPinnedLook(96.6, 80, 55, 80, "frame_ring", 42, 0, 34, 10, 150, 2, "");
+	var s = w.spots().split(";")[0].split(",");
+	trace("NWPROBE pinned " + wide + "x" + high + " id=" + s[0] + " left=" + r2((s[1] - s[3]) * 100) + " right=" + r2((Number(s[1]) + Number(s[3])) * 100) + " y=" + r2(s[2] * 100) + " wide=" + Math.round(s[3] * 2 * wide));
+}
+
+function stepPinned()
+{
+	w.setShown(false);
+	trace("NWPROBE pinned before on=" + w.pinned._visible + " spots=[" + w.spots() + "]");
+	var arts = ["hunger", "cold", "fatigue", "stress", "thirst"];
+	w.setPinnedLook(96.6, 80, 55, 80, "frame_ring", 42, 0, 34, 10, 150, 2, "");
+	for (var k = 0; k < 5; k++)
+	{
+		w.setPinnedItem(k, true, arts[k], 0xFF6633, (k - 4) * 71.68, 0, String(k * 7), 0x336699, k == 0 ? 40 : 100);
+	}
+	w.setPinnedItem(5, false, "wetness", 0xFFFFFF, 0, 0, "9", 0xFFFFFF, 100);
+	w.setPinnedFade(100, 0);
+	waitFor(function()
+	{
+		return w.pinDone >= 5;
+	}, function()
+	{
+		var c = w.pins[1].clip;
+		trace("NWPROBE pinned on=" + w.pinned._visible + " needs=" + w.needs._visible + " alpha=" + Math.round(w.pinned._alpha) + " loads=" + w.pinDone);
+		trace("NWPROBE pinned picture " + w.pins[1].source + " tint=" + tintOf(c.art) + " text=" + c.t4.text + " color=" + c.t4.textColor.toString(16) + " edge=" + c.t0.textColor);
+		trace("NWPROBE pinned none dim=" + Math.round(w.pins[0].clip.art._alpha) + "," + Math.round(w.pins[0].clip.frame._alpha) + " other=" + Math.round(c.art._alpha) + " text=" + w.pins[0].clip.t4.text);
+		trace("NWPROBE pinned unused on=" + w.pins[5].clip._visible + " art=[" + w.pins[5].art + "]");
+		var before = w.pinDone;
+		w.setPinnedItem(1, true, "cold", 0xFF6633, -215.04, 0, "3", 0xFF6633, 100);
+		trace("NWPROBE pinned count text=" + c.t4.text + " color=" + c.t4.textColor.toString(16) + " tint=" + tintOf(c.art) + " reload=" + (w.pins[1].source == undefined));
+		pinSpot(0, 0, 1280, 720);
+		pinSpot(0, -40, 1280, 800);
+		pinSpot(-213, 0, 1707, 720);
+		pinSpot(-640, 0, 2560, 720);
+		w.setPinnedFade(0, 100);
+		everyFrame(30, function()
+		{
+		}, function()
+		{
+			trace("NWPROBE pinned faded on=" + w.pinned._visible + " loads=" + (w.pinDone - before));
+			trace("NWPROBE done");
+		});
+	});
+}
+
 function stepExtras3()
 {
 	var c = w.icons[0].clip;
@@ -299,7 +351,7 @@ function stepExtras3()
 		{
 			trace("NWPROBE callout over on=" + cg._visible);
 			trace("NWPROBE icon fade timed alpha=" + Math.round(c._alpha));
-			trace("NWPROBE done");
+			stepPinned();
 		});
 	});
 }

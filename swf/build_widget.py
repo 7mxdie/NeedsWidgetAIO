@@ -71,6 +71,18 @@ SHAPE_EXPECT = [
     "NWPROBE flash soft peak=true",
     "NWPROBE callout over on=false",
     "NWPROBE icon fade timed alpha=50",
+    # 3.2 Pinned items: independent of the needs (hidden here), its own colours, none faint, one look on every screen shape.
+    "NWPROBE pinned before on=false spots=[]",
+    "NWPROBE pinned on=true needs=false alpha=80 loads=5",
+    "NWPROBE pinned picture icons/cold.swf tint=100,40,20 text=7 color=336699 edge=0",
+    "NWPROBE pinned none dim=40,40 other=100 text=0",
+    "NWPROBE pinned unused on=false art=[]",
+    "NWPROBE pinned count text=3 color=ff6633 tint=100,40,20 reload=false",
+    "NWPROBE pinned 1280x720 id=74 left=82.9 right=97.97 y=80 wide=193",
+    "NWPROBE pinned 1280x800 id=74 left=82.9 right=97.97 y=80 wide=193",
+    "NWPROBE pinned 1707x720 id=74 left=86.33 right=97.63 y=80 wide=193",
+    "NWPROBE pinned 2560x720 id=74 left=89.75 right=97.29 y=80 wide=193",
+    "NWPROBE pinned faded on=false loads=0",
 ]
 
 
