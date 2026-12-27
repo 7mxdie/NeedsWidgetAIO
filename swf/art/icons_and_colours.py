@@ -22,7 +22,8 @@ NEEDS = [("hunger", "Hunger"), ("thirst", "Thirst"), ("cold", "Cold"), ("wetness
          ("vitality", "Vitality"), ("disease", "Disease"), ("stress", "Stress"), ("dirt", "Dirt and Blood"),
          ("encumbrance", "Encumbrance"), ("wounds", "Wounds"), ("injury", "Injury"), ("lantern", "Lantern Fuel"),
          ("light", "Light Level"), ("magicdebuffs", "Magic Debuffs"), ("vampire", "Vampire"), ("lute", "Bard - Lute"),
-         ("flute", "Bard - Flute"), ("drum", "Bard - Drum"), ("strength", "Strength"), ("agility", "Agility"), ("intelligence", "Intelligence"), ("temperature", "Temperature"), ("werewolf", "Werewolf"), ("homesick", "Homesick")]
+         ("flute", "Bard - Flute"), ("drum", "Bard - Drum"), ("strength", "Strength"), ("agility", "Agility"), ("intelligence", "Intelligence"), ("temperature", "Temperature"), ("werewolf", "Werewolf"), ("homesick", "Homesick"),
+         ("teeth", "Teeth"), ("skooma", "Skooma"), ("drunk", "Drunk"), ("wetness_drop", "Skin Wetness"), ("wetness_umbrella", "Gear Wetness")]
 SCHEMES = [("Bone to red", [0xECE9E2, 0xE8DDB0, 0xE8C870, 0xE8A060, 0xD9503F, 0xFF2E1F]),
            ("Green to red", [0x6FBF5A, 0xA9C94E, 0xE3C94A, 0xE8A060, 0xD9503F, 0xFF2E1F]),
            ("Blue to orange", [0xE9F0F6, 0xA9D1F0, 0x56B4E9, 0xF0C060, 0xE69F00, 0xFF6A00])]  # 3.0, colour-blind

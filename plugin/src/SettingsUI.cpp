@@ -166,6 +166,60 @@ namespace SettingsUI
 			return OneIcon() || Alone(a_id);
 		}
 
+		// 4.1 (Tom: dragging Plan or Perish's row moved the main one): an icon of the second row or column.
+		bool Second(std::uint32_t a_id)
+		{
+			return a_id < Needs::kCount && Settings::GetGeneral().arrangement != Settings::Arrangement::kFree && Settings::Get(static_cast<Needs::Id>(a_id)).group == 1;
+		}
+
+		// The middle of a row or column as it is on screen, shares of the screen. Along it, the middle between
+		// its ends; across it, the line it starts with. Nothing when none of it shows.
+		std::optional<ImVec2> MiddleOf(bool a_second, const std::vector<HudLayer::Spot>& a_spots)
+		{
+			const auto g = Settings::GetGeneral();
+			const bool column = g.arrangement == Settings::Arrangement::kColumn;
+			bool       any = false;
+			float      from = 0.0f;
+			float      to = 0.0f;
+			float      low = 0.0f;
+			float      high = 0.0f;
+			for (const auto& s : a_spots) {
+				if (Alone(s.id) || Second(s.id) != a_second) {
+					continue;
+				}
+				const float at = column ? s.y : s.x;
+				const float half = column ? s.halfH : s.halfW;
+				const float across = column ? s.x : s.y;
+				from = any ? (std::min)(from, at - half) : at - half;
+				to = any ? (std::max)(to, at + half) : at + half;
+				low = any ? (std::min)(low, across) : across;
+				high = any ? (std::max)(high, across) : across;
+				any = true;
+			}
+			if (!any) {
+				return std::nullopt;
+			}
+			const float line = g.wrapBefore ? high : low;
+			return column ? ImVec2{ line, (from + to) / 2.0f } : ImVec2{ (from + to) / 2.0f, line };
+		}
+
+		// The second row gets a place of its own, right where it is now, so nothing jumps.
+		void Detach(const std::vector<HudLayer::Spot>& a_spots)
+		{
+			auto g = Settings::GetGeneral();
+			if (!g.line2WithFirst) {
+				return;
+			}
+			if (const auto middle = MiddleOf(true, a_spots)) {
+				g.line2X = std::clamp(middle->x * 100.0f, 0.0f, 100.0f);
+				g.line2Y = std::clamp(middle->y * 100.0f, 0.0f, 100.0f);
+				g.line2FromFarEnd = 2;
+			}
+			g.line2WithFirst = false;
+			Settings::SetGeneral(g);
+			logs::info("the second row has a place of its own: {:.2f}, {:.2f}", g.line2X, g.line2Y);
+		}
+
 		// To Free: every icon starts where it is now, so nothing jumps. Size of all icons
 		// and Move all are folded into each icon (back to 100% and 0), because a Free
 		// position only reaches 0-100% of the screen before they scale it.
@@ -306,6 +360,10 @@ namespace SettingsUI
 				g.groupX = std::clamp(a_general.groupX + a_dx, -100.0f, 100.0f);
 				g.groupY = std::clamp(a_general.groupY + a_dy, -100.0f, 100.0f);
 				Settings::SetGeneral(g);
+			} else if (Second(a_id)) {
+				g.line2X = std::clamp(a_general.line2X + a_dx, 0.0f, 100.0f);
+				g.line2Y = std::clamp(a_general.line2Y + a_dy, 0.0f, 100.0f);
+				Settings::SetGeneral(g);
 			} else {
 				g.lineX = std::clamp(a_general.lineX + a_dx, 0.0f, 100.0f);
 				g.lineY = std::clamp(a_general.lineY + a_dy, 0.0f, 100.0f);
@@ -315,22 +373,13 @@ namespace SettingsUI
 
 		// The size the corner square changes: that icon's own, or all icons' (in a row
 		// or column that keeps the spacing right). The sliders' range, 25 to 300%.
+		// The second row's corner sizes its own icons only (4.1), so there it is a share of how big they were.
 		float SizeOf(Needs::Id a_id)
 		{
-			return OneIcon(a_id) ? Settings::Get(a_id).size : Settings::GetGeneral().groupSize;
-		}
-
-		void SetSize(Needs::Id a_id, float a_size)
-		{
-			if (OneIcon(a_id)) {
-				auto icon = Settings::Get(a_id);
-				icon.size = std::clamp(a_size, 25.0f, 300.0f);
-				Settings::Set(a_id, icon);
-			} else {
-				auto g = Settings::GetGeneral();
-				g.groupSize = std::clamp(a_size, 25.0f, 300.0f);
-				Settings::SetGeneral(g);
+			if (Second(a_id)) {
+				return 100.0f;
 			}
+			return OneIcon(a_id) ? Settings::Get(a_id).size : Settings::GetGeneral().groupSize;
 		}
 
 		// What the mouse is holding, and how things were when it took hold, so the icon
@@ -350,6 +399,7 @@ namespace SettingsUI
 			Settings::Icon    icon{};
 			HudLayer::Spot    spot{};
 			float             startSize{ 100.0f };
+			std::array<float, Needs::kCount> sizes{};  // every icon's own size, for the second row's corner
 		};
 		Held  held;
 		float swapX = -1.0f;  // where the held icon was at its last swap in Reorder
@@ -358,9 +408,33 @@ namespace SettingsUI
 		void Take(Grab a_kind, const HudLayer::Spot& a_spot)
 		{
 			const auto id = static_cast<Needs::Id>(a_spot.id);
-			held = { a_kind, a_spot.id, Settings::GetGeneral(), Settings::Get(id), a_spot, SizeOf(id) };
+			held = { a_kind, a_spot.id, Settings::GetGeneral(), Settings::Get(id), a_spot, SizeOf(id), {} };
+			for (std::uint32_t k = 0; k < Needs::kCount; ++k) {
+				held.sizes[k] = Settings::Get(static_cast<Needs::Id>(k)).size;
+			}
 			swapX = swapY = -1.0f;
 			nudgeId = a_spot.id;
+		}
+
+		void SetSize(Needs::Id a_id, float a_size)
+		{
+			if (OneIcon(a_id)) {
+				auto icon = Settings::Get(a_id);
+				icon.size = std::clamp(a_size, 25.0f, 300.0f);
+				Settings::Set(a_id, icon);
+			} else if (Second(a_id)) {
+				for (std::uint32_t k = 0; k < Needs::kCount; ++k) {
+					if (Second(k)) {
+						auto icon = Settings::Get(static_cast<Needs::Id>(k));
+						icon.size = std::clamp(held.sizes[k] * a_size / 100.0f, 25.0f, 300.0f);
+						Settings::Set(static_cast<Needs::Id>(k), icon);
+					}
+				}
+			} else {
+				auto g = Settings::GetGeneral();
+				g.groupSize = std::clamp(a_size, 25.0f, 300.0f);
+				Settings::SetGeneral(g);
+			}
 		}
 
 		// The held icon's place in the order follows the mouse: once the mouse is nearer
@@ -381,8 +455,8 @@ namespace SettingsUI
 			for (const auto& s : a_spots) {
 				if (s.id == held.id) {
 					own = &s;
-				} else if (Alone(s.id)) {
-					continue;
+				} else if (Alone(s.id) || Second(s.id) != Second(held.id)) {
+					continue;  // only within its own row
 				} else if (!nearest || distance(s) < distance(*nearest)) {
 					nearest = &s;
 				}
@@ -581,6 +655,24 @@ namespace SettingsUI
 				if (changed) {
 					Settings::SetGeneral(g);
 				}
+				if (std::ranges::any_of(a_spots, [](const auto& a_s) { return Second(a_s.id); })) {
+					auto own = g.line2WithFirst ? 0 : 1;
+					ImGui::AlignTextToFramePadding();
+					ImGui::Text("%s", row ? "The second row" : "The second column");
+					ImGui::SameLine();
+					ImGui::RadioButton(row ? "sits on the first##second" : "sits beside the first##second", &own, 0);
+					ImGui::SameLine();
+					ImGui::RadioButton("has its own place##second", &own, 1);
+					Hint(row ? "Drag it and it gets its own place. Sits on the first puts it back, right above the first row." :
+							   "Drag it and it gets its own place. Sits beside the first puts it back, right next to the first column.");
+					if (own == 1 && g.line2WithFirst) {
+						Detach(a_spots);
+					} else if (own == 0 && !g.line2WithFirst) {
+						g.line2WithFirst = true;
+						g.line2FromFarEnd = -1;
+						Settings::SetGeneral(g);
+					}
+				}
 				ImGui::Checkbox("Snap to the other icons and the middle of the screen", &snap);
 
 				ImGui::Separator();
@@ -631,7 +723,7 @@ namespace SettingsUI
 				}
 				changed |= ImGui::Checkbox("Hide when fine##menu", &icon.hideWhenFine);
 				if (Alone(menuId) && ImGui::Button("Put it back in the row##menu")) {
-					icon.group = 0;
+					icon.group = Settings::GetDefaults(id).group == 1 ? 1 : 0;  // 4.1: the row it came from
 					changed = true;
 				}
 				const bool hide = ImGui::Button("Hide this icon##menu");
@@ -684,6 +776,9 @@ namespace SettingsUI
 			const ImU32 accent = ImGui::GetColorU32(FamilyUI::Accent());
 			const ImU32 guide = ImGui::GetColorU32(FamilyUI::Fade(FamilyUI::Accent(), 0.56f));
 			bool        anyHeld = false;
+			static int  rowOver = -1;  // 4.1: the row under the mouse (0, 1), so it shows what a drag would take
+			int         rowNow = -1;
+			const bool  wholeRow = !free && !reorder && !pullOut;
 			for (const auto& s : spots) {
 				const ImVec2 min{ (s.x - s.halfW) * w, (s.y - s.halfH) * h };
 				const ImVec2 max{ (s.x + s.halfW) * w, (s.y + s.halfH) * h };
@@ -704,7 +799,9 @@ namespace SettingsUI
 				const bool sizing = ImGui::IsItemActive() && held.kind == Grab::kResize && held.id == s.id;
 				const bool gripHovered = ImGui::IsItemHovered();
 				if (gripHovered && !sizing) {
-					ImGui::SetTooltip("%s", OneIcon(s.id) ? "Drag to make this icon bigger or smaller" : "Drag to make every icon bigger or smaller");
+					ImGui::SetTooltip("%s", OneIcon(s.id) ? "Drag to make this icon bigger or smaller" :
+											Second(s.id)  ? "Drag to make the second row's icons bigger or smaller" :
+															"Drag to make every icon bigger or smaller");
 				}
 				if (sizing) {
 					// The corner follows the mouse along the diagonal.
@@ -745,6 +842,13 @@ namespace SettingsUI
 							PullOut(held.spot);
 							held.icon = Settings::Get(id);
 						}
+					} else if (Second(s.id) && held.general.line2WithFirst) {
+						// 4.1: a real drag, not a click, gives the second row a place of its own.
+						ready = std::abs(d.x) + std::abs(d.y) > SNAP_PX;
+						if (ready) {
+							Detach(spots);
+							held.general = Settings::GetGeneral();
+						}
 					}
 					float cx = held.spot.x * w + d.x;
 					float cy = held.spot.y * h + d.y;
@@ -765,6 +869,27 @@ namespace SettingsUI
 								}
 							}
 						}
+						if (!OneIcon(s.id) && !free && !Settings::GetGeneral().line2WithFirst) {
+							// 4.1: a whole row lines up with the other row's icons, and its middle with the other's middle.
+							for (const auto& other : spots) {
+								if (Alone(other.id) || Second(other.id) != Second(s.id)) {
+									snapTo(cx, other.x * w, guideX);
+									snapTo(cy, other.y * h, guideY);
+								}
+							}
+							const auto mine = MiddleOf(Second(s.id), spots);
+							const auto others = MiddleOf(!Second(s.id), spots);
+							if (mine && others) {
+								const bool  row2 = Settings::GetGeneral().arrangement == Settings::Arrangement::kRow;
+								const float size = row2 ? w : h;
+								float&      along = row2 ? cx : cy;
+								const float target = ((row2 ? others->x : others->y) - (row2 ? mine->x - s.x : mine->y - s.y)) * size;
+								if (std::abs(along - target) < SNAP_PX) {
+									along = target;
+									(row2 ? guideX : guideY) = (row2 ? others->x : others->y) * size;
+								}
+							}
+						}
 						snapTo(cx, w * 0.5f, guideX);
 						snapTo(cy, h * 0.5f, guideY);
 					}
@@ -782,10 +907,16 @@ namespace SettingsUI
 
 				// ImGui colours are 0xAABBGGRR: the held one in the mod's own colour.
 				const bool  busy = active || sizing;
-				const ImU32 colour = busy ? accent : hovered || gripHovered ? 0xE0FFFFFF : 0x70FFFFFF;
+				const int   ownRow = Alone(s.id) ? -1 : Second(s.id) ? 1 : 0;
+				if (busy || hovered || gripHovered) {
+					rowNow = ownRow;
+				}
+				const bool  together = wholeRow && ownRow >= 0 && ownRow == rowOver;
+				const ImU32 colour = busy ? accent : hovered || gripHovered || together ? 0xE0FFFFFF : 0x70FFFFFF;
 				ImGui::ImDrawListManager::AddRect(draw, min, max, colour, 4.0f, 0, (busy ? 3.0f : 1.5f) * scale);
 				ImGui::ImDrawListManager::AddRectFilled(draw, gripMin, gripMax, sizing || gripHovered ? accent : colour, 2.0f, 0);
 			}
+			rowOver = rowNow;
 			if (!anyHeld) {
 				held.kind = Grab::kNone;
 			}
@@ -811,6 +942,9 @@ namespace SettingsUI
 				if ((dx != 0.0f || dy != 0.0f) && nudgeId == HudLayer::PINNED_SPOT) {
 					MoveRow(Settings::GetGeneral().pinned, dx, dy);
 				} else if (dx != 0.0f || dy != 0.0f) {
+					if (Second(nudgeId)) {
+						Detach(spots);
+					}
 					MoveFrom(Settings::GetGeneral(), Settings::Get(id), id, dx, dy);
 				}
 			}
@@ -1439,17 +1573,38 @@ namespace SettingsUI
 				changed |= a_rows.Toggle("Close the gaps when an icon is hidden", nullptr, &g.closeGaps, d.closeGaps);
 				changed |= a_rows.Toggle("Worst first", "The icons line up by how bad each need is, the worst at the end you start from.\nThe order below breaks ties.",
 					&g.worstFirst, d.worstFirst);
-				static constexpr const char* SECOND = "Icons put in the second row (each icon's section, Row) line up here instead,\nthe same way as the first.";
-				changed |= a_rows.Slider(row ? "Second row: position by X" : "Second column: position by X", SECOND, &g.line2X, d.line2X, 0.0f, 100.0f, "%.1f%%");
-				changed |= a_rows.Slider(row ? "Second row: position by Y" : "Second column: position by Y", SECOND, &g.line2Y, d.line2Y, 0.0f, 100.0f, "%.1f%%");
+				static constexpr const char* SECOND = "Icons put in the second row (each icon's section, Line up in) line up here instead,\nthe same way as the first.";
+				{
+					// 4.1: right above the first row until it is given a place of its own.
+					int own = g.line2WithFirst ? 0 : 1;
+					if (a_rows.Pick(row ? "Second row" : "Second column",
+							row ? "On the first row: right above it, and it goes along when the first row moves.\nIts own place: wherever you put it, here or on Drag icons on screen." :
+								  "Beside the first column: right next to it, and it goes along when the first column moves.\nIts own place: wherever you put it, here or on Drag icons on screen.",
+							&own, d.line2WithFirst ? 0 : 1, { row ? "On the first row" : "Beside the first column", "Its own place" })) {
+						g.line2WithFirst = own == 0;
+						if (own == 1) {
+							// It starts next to the first, about where it was. (The drag screen knows the exact place: Detach.)
+							const auto [x, y] = Settings::NextToFirst(g);
+							g.line2X = x;
+							g.line2Y = y;
+						}
+						g.line2FromFarEnd = -1;
+						changed = true;
+					}
+				}
+				if (!g.line2WithFirst) {
+					changed |= a_rows.Slider(row ? "Second row: position by X" : "Second column: position by X", SECOND, &g.line2X, d.line2X, 0.0f, 100.0f, "%.1f%%");
+					changed |= a_rows.Slider(row ? "Second row: position by Y" : "Second column: position by Y", SECOND, &g.line2Y, d.line2Y, 0.0f, 100.0f, "%.1f%%");
+				}
 				// 3.1 (Tom, Plan or Perish): its own end, e.g. the needs on the right and the rest on the left.
 				{
-					static constexpr std::array<const char*, 3> ROW2_ENDS{ "Automatic", "The left", "The right" };
-					static constexpr std::array<const char*, 3> COLUMN2_ENDS{ "Automatic", "The top", "The bottom" };
+					static constexpr std::array<const char*, 4> ROW2_ENDS{ "Automatic", "The left", "The right", "The middle" };
+					static constexpr std::array<const char*, 4> COLUMN2_ENDS{ "Automatic", "The top", "The bottom", "The middle" };
 					int end2 = g.line2FromFarEnd + 1;
 					if (a_rows.Pick(row ? "Second row: start from" : "Second column: start from",
-							"Automatic: the same end as the first, unless that would run it off the edge of the screen it sits by.\n"
-							"The position is the icon at the end it starts from.",
+							g.line2WithFirst ? "Automatic: its middle is over the middle of the first." :
+											   "Automatic: the same end as the first, unless that would run it off the edge of the screen it sits by.\n"
+											   "The position is the icon at the end it starts from, or the middle of them all.",
 							&end2, d.line2FromFarEnd + 1, row ? ROW2_ENDS : COLUMN2_ENDS)) {
 						g.line2FromFarEnd = end2 - 1;
 						changed = true;

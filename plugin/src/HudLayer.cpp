@@ -75,6 +75,7 @@ namespace
 	constexpr float DIGITS_BOTTOM = 14.8f; // from the top (widget.as: 16-unit $EverywhereMediumFont, 2-unit gutter)
 	constexpr float PREVIEW_OPACITY = 0.45f; // a hidden icon shown while a settings page is open
 	constexpr float ICON_UNITS = 64.0f;      // an icon's width in the widget's movie units at 100%
+	constexpr float STAGE_HEIGHT = 720.0f;   // the widget's movie, in the same units
 	constexpr double FADE_IN_MS = 250.0;
 	constexpr double FADE_OUT_MS = 1000.0;
 	constexpr int    BAD_STAGE = 4;          // "Stay on screen" counts stages from here up
@@ -449,7 +450,35 @@ std::pair<float, float> HudLayer::LineOffset(Needs::Id a_id, const Settings::Gen
 	for (const auto id : line) {
 		widest = (std::max)(widest, ICON_UNITS * Settings::Get(id).size / 100.0f * k * IconScale(id, a_general));
 	}
-	const float across = (a_general.wrapBefore ? -1.0f : 1.0f) * widest * (1.0f + a_general.lineGap / 100.0f);
+	const float gapped = 1.0f + a_general.lineGap / 100.0f;
+	float       across = (a_general.wrapBefore ? -1.0f : 1.0f) * widest * gapped;
+	float       alongBase = 0.0f;
+	float       acrossBase = 0.0f;
+	if (group == 1 && a_general.line2WithFirst) {
+		// 4.1: measured from the first row's end icon, like the first row itself. Its middle over the
+		// first's middle, or two ends level; right above the first (below when there is no room), or
+		// beside a column on the side of the middle of the screen.
+		const bool  column = a_general.arrangement == Settings::Arrangement::kColumn;
+		const auto  own = LineExtent(1, a_general);
+		auto        first = LineExtent(0, a_general);
+		if (first.lines == 0) {
+			first = { -own.widest / 2.0f, own.widest / 2.0f, own.widest, 1 };  // none of the first showing: its end's place
+		}
+		alongBase = a_general.line2FromFarEnd == 0 ? first.from - own.from :
+		            a_general.line2FromFarEnd == 1 ? first.to - own.to :
+		                                             (first.from + first.to - own.from - own.to) / 2.0f;
+		const float step = (first.widest + own.widest) / 2.0f * gapped;
+		const float wrapped = static_cast<float>(first.lines - 1) * first.widest * gapped;
+		const float beyond = static_cast<float>(own.lines > 0 ? own.lines - 1 : 0) * own.widest * gapped + own.widest / 2.0f;
+		const float reach = step + (a_general.wrapBefore ? wrapped : 0.0f) + beyond;
+		const bool  before = column ? a_general.lineX > 50.0f : a_general.lineY / 100.0f * STAGE_HEIGHT - reach >= 0.0f;
+		const float side = before ? -1.0f : 1.0f;
+		acrossBase = side * (step + (before == a_general.wrapBefore ? wrapped : 0.0f));
+		across = side * widest * gapped;  // any more rows of its own go further out
+	} else if (group == 1 && a_general.line2FromFarEnd == 2) {
+		const auto own = LineExtent(1, a_general);
+		alongBase = -(own.from + own.to) / 2.0f;
+	}
 	float       at = 0.0f;
 	float       lastWidth = 0.0f;
 	for (std::size_t n = 0; n < line.size(); ++n) {
@@ -461,18 +490,43 @@ std::pair<float, float> HudLayer::LineOffset(Needs::Id a_id, const Settings::Gen
 			at += direction * (lastWidth / 2.0f + gap + width / 2.0f);
 		}
 		if (line[n] == a_id) {
-			return { at, static_cast<float>(n / perLine) * across };
+			return { alongBase + at, acrossBase + static_cast<float>(n / perLine) * across };
 		}
 		lastWidth = width;
 	}
 	return { 0.0f, 0.0f };
 }
 
+HudLayer::Extent HudLayer::LineExtent(int a_group, const Settings::General& a_general) const
+{
+	auto       line = Line(a_group, a_general);
+	const bool farEnd = a_group == 1 ? Settings::Line2FromFarEnd(a_general) : a_general.fromFarEnd;
+	if (farEnd) {
+		std::reverse(line.begin(), line.end());
+	}
+	const float direction = farEnd ? -1.0f : 1.0f;
+	const auto  perLine = a_general.perLine > 0 ? static_cast<std::size_t>(a_general.perLine) : line.size();
+	Extent      e;
+	float       at = 0.0f;
+	float       lastWidth = 0.0f;
+	for (std::size_t n = 0; n < line.size(); ++n) {
+		const float width = ICON_UNITS * Settings::Get(line[n]).size / 100.0f * a_general.groupSize / 100.0f * IconScale(line[n], a_general);
+		// The same steps as LineOffset.
+		at = n % perLine == 0 ? 0.0f : at + direction * (lastWidth + width) / 2.0f * (1.0f + a_general.spacing / 100.0f);
+		e.from = n == 0 ? at - width / 2.0f : (std::min)(e.from, at - width / 2.0f);
+		e.to = n == 0 ? at + width / 2.0f : (std::max)(e.to, at + width / 2.0f);
+		e.widest = (std::max)(e.widest, width);
+		e.lines = n / perLine + 1;
+		lastWidth = width;
+	}
+	return e;
+}
+
 bool HudLayer::SendLayout(Needs::Id a_id)
 {
 	const auto i = Settings::Get(a_id);
 	const auto g = Settings::GetGeneral();
-	const bool second = i.group == 1 && g.arrangement != Settings::Arrangement::kFree;
+	const bool second = i.group == 1 && g.arrangement != Settings::Arrangement::kFree && !g.line2WithFirst;  // its own place
 	float      x = second ? g.line2X : g.lineX;
 	float      y = second ? g.line2Y : g.lineY;
 	float      size = i.size * g.groupSize / 100.0f * IconScale(a_id, g);

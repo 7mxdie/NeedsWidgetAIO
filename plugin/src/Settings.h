@@ -135,8 +135,8 @@ namespace Settings
 	struct Pinned
 	{
 		bool  show{ true };         // bShow. Off for someone who already used the mod before 4.0 (Load)
-		float x{ 96.6f };           // fPosX, fPosY: the first item's centre, percent of the visible screen
-		float y{ 80.0f };
+		float x{ 97.5f };           // fPosX, fPosY: the first item's centre, percent of the visible screen
+		float y{ 70.0f };           // 4.1: above both rows of icons, level with their right edge
 		float size{ 55.0f };        // fSize, percent; an item is 64 units at 100, as an icon is
 		float opacity{ 100.0f };
 		bool  column{ false };      // bColumn
@@ -236,8 +236,10 @@ namespace Settings
 		// grows away from it and closing gaps pulls the icons towards it.
 		Arrangement               arrangement{ Arrangement::kRow };
 		bool                      fromFarEnd{ true };  // right end of a row, bottom end of a column
-		float                     lineX{ 96.0f };
-		float                     lineY{ 87.0f };
+		// 4.1: bottom right, clear of the usual HUD: moreHUD's text (96 to 100% down), the stamina bar (93 to 95%,
+		// the game's own and TrueHUD's) and the arrow count (88 to 91%). Its right edge is level with moreHUD's text.
+		float                     lineX{ 97.0f };
+		float                     lineY{ 84.0f };
 		float                     spacing{ 7.0f };     // gap between icons, in percent of an icon's size
 		bool                      closeGaps{ true };   // a hidden icon leaves no hole
 		// A long row or column wraps onto another (starchaser0392, 2026-10-23: "add row
@@ -273,8 +275,13 @@ namespace Settings
 		// 3.1 (Tom, for Plan or Perish: its icons on one side, the needs on the other): which end the
 		// second row or column starts from. -1 Automatic: the first row's end, unless that runs it off
 		// the screen edge it sits by (Line2FromFarEnd); 0 left (top), 1 right (bottom). iLine2FromFarEnd.
+		// 4.1: 2 the middle (the position is the middle of the row).
 		int   line2FromFarEnd{ -1 };
 		float line2Y{ 87.0f };
+		// 4.1 (Tom, Plan or Perish's row): until it is given a place of its own, the second row sits right
+		// above the first (or beside a column), wherever that is; line2X/Y are not used. line2FromFarEnd then
+		// says which ends are level: 0 left (top), 1 right (bottom), else its middle over the first's middle.
+		bool  line2WithFirst{ true };  // bLine2WithFirst
 
 		bool operator==(const General&) const = default;
 	};
@@ -368,6 +375,7 @@ namespace Settings
 
 	// Whether the second row or column starts from its far end (right, bottom), Automatic worked out.
 	bool Line2FromFarEnd(const General& a_general);
+	std::pair<float, float> NextToFirst(const General& a_general);  // about where the second row is while it sits on the first, percent of the screen
 
 	// Our settings pages call MarkEditing every time they draw, which SKSE Menu
 	// Framework only does while one of them is on screen. While that is recent,

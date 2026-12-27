@@ -67,6 +67,16 @@ private:
 	bool SendStyle();
 	bool SendLayout(Needs::Id a_id);
 	std::pair<float, float> LineOffset(Needs::Id a_id, const Settings::General& a_general) const;  // along and across the row or column, movie units
+	// 4.1: a whole row or column measured from its end icon's centre, movie units: where its ends are,
+	// its biggest icon and how many rows or columns it wrapped into.
+	struct Extent
+	{
+		float       from{ 0.0f };
+		float       to{ 0.0f };
+		float       widest{ 0.0f };
+		std::size_t lines{ 0 };
+	};
+	Extent LineExtent(int a_group, const Settings::General& a_general) const;
 	bool Call(const char* a_function, std::initializer_list<RE::GFxValue> a_args);
 
 	bool                            shown{ false };

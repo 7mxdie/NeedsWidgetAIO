@@ -1,4 +1,4 @@
-Needs Widget AIO 4.0.0
+Needs Widget AIO 4.1.0
 by mxdie (Tom)
 
 Shows your needs as icons on the HUD, from whichever needs mods you have:
@@ -69,7 +69,15 @@ whether you're low, and you set what low, medium and high mean. It has its own p
 the menu and its own place on the screen, and the needs' icons don't affect it. If you
 already used the mod before 4.0 it starts switched off: turn it on from its page.
 
-New in 4.0:
+New in 4.1:
+  - The second row sits right above the first and goes along when you move it (a
+    second column sits beside the first). Give it its own place on the General page,
+    or just drag it.
+  - Dragging a second row icon moves the second row, not the first one.
+  - The usual place in the bottom right is a little higher, so the icons no longer
+    cover the arrow count.
+
+Also new in 4.0:
   - Pinned items (above).
   - An icon can sit on its own while the others stay in a row and close their gaps:
     "On its own" in its section, or "just that icon" on the drag screen. Already placed

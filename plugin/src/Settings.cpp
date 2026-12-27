@@ -377,6 +377,35 @@ namespace Settings
 			return GetPrivateProfileSectionW(L"Pinned", buf, 8, a_file.c_str()) > 0;
 		}
 
+		// 4.1: a file from before bLine2WithFirst. One that puts the second row somewhere keeps it there. Every
+		// save since 3.0 wrote the place, though, so the old built-in one with no icon in the row says nothing.
+		bool ReadLine2WithFirst(const std::wstring& a_file, const General& a_fallback)
+		{
+			if (!ReadString(a_file, L"General", L"bLine2WithFirst").empty()) {
+				return ReadBool(a_file, L"General", L"bLine2WithFirst", a_fallback.line2WithFirst);
+			}
+			if (ReadString(a_file, L"General", L"fLine2PosX").empty() && ReadString(a_file, L"General", L"fLine2PosY").empty()) {
+				return a_fallback.line2WithFirst;
+			}
+			const float x = ReadFloat(a_file, L"General", L"fLine2PosX", 4.0f);
+			const float y = ReadFloat(a_file, L"General", L"fLine2PosY", 87.0f);
+			// The bottom right spot the Vel'dun preset (3.1 to 4.0) and Vel'dun for GTS put Plan or Perish's row in
+			// came with a file, nobody chose it. The row sits on the first there too, so no other mod has to change.
+			if (std::abs(x - 80.551f) < 0.01f && std::abs(y - 83.739f) < 0.01f) {
+				return a_fallback.line2WithFirst;
+			}
+			if (std::abs(x - 4.0f) > 0.01f || std::abs(y - 87.0f) > 0.01f || ReadFloat(a_file, L"General", L"iLine2FromFarEnd", -1.0f) >= 0.0f) {
+				return false;
+			}
+			for (std::uint32_t id = 0; id < Needs::kCount; ++id) {
+				const auto need = static_cast<Needs::Id>(id);
+				if (Needs::Used(need) && ReadFloat(a_file, Wide(Needs::Name(need)), L"iGroup", 0.0f) == 1.0f) {
+					return false;
+				}
+			}
+			return a_fallback.line2WithFirst;
+		}
+
 		General ReadGeneral(const std::wstring& a_file, const General& a_fallback)
 		{
 			General g;
@@ -491,7 +520,8 @@ namespace Settings
 			g.stagePips = ReadBool(a_file, L"General", L"bStagePips", a_fallback.stagePips);
 			g.trend = ReadBool(a_file, L"General", L"bTrendArrow", a_fallback.trend);
 			g.line2X = std::clamp(ReadFloat(a_file, L"General", L"fLine2PosX", a_fallback.line2X), 0.0f, 100.0f);
-			g.line2FromFarEnd = std::clamp(static_cast<int>(ReadFloat(a_file, L"General", L"iLine2FromFarEnd", static_cast<float>(a_fallback.line2FromFarEnd))), -1, 1);
+			g.line2FromFarEnd = std::clamp(static_cast<int>(ReadFloat(a_file, L"General", L"iLine2FromFarEnd", static_cast<float>(a_fallback.line2FromFarEnd))), -1, 2);
+			g.line2WithFirst = ReadLine2WithFirst(a_file, a_fallback);
 			g.line2Y = std::clamp(ReadFloat(a_file, L"General", L"fLine2PosY", a_fallback.line2Y), 0.0f, 100.0f);
 			// TEST5 and earlier kept these under [Style] in the defaults file; a
 			// reskin written then still works.
@@ -726,9 +756,12 @@ namespace Settings
 			Write(a_file, L"General", L"bStagePips", a_g.stagePips ? L"1" : L"0");
 			Write(a_file, L"General", L"bDiseasesInOrderCaught", a_g.diseaseOrderCaught ? L"1" : L"0");
 			Write(a_file, L"General", L"bTrendArrow", a_g.trend ? L"1" : L"0");
-			Write(a_file, L"General", L"fLine2PosX", Number(a_g.line2X));
+			Write(a_file, L"General", L"bLine2WithFirst", a_g.line2WithFirst ? L"1" : L"0");
+			// While it sits on the first, where that is: a mod that reads the place finds the row there.
+			const auto [x2, y2] = a_g.line2WithFirst ? NextToFirst(a_g) : std::pair{ a_g.line2X, a_g.line2Y };
+			Write(a_file, L"General", L"fLine2PosX", Number(x2));
 			Write(a_file, L"General", L"iLine2FromFarEnd", std::to_wstring(a_g.line2FromFarEnd));
-			Write(a_file, L"General", L"fLine2PosY", Number(a_g.line2Y));
+			Write(a_file, L"General", L"fLine2PosY", Number(y2));
 			for (std::size_t k = 0; k < a_g.customColors.size(); ++k) {
 				Write(a_file, L"General", std::format(L"sStage{}Color", k).c_str(), Hex(a_g.customColors[k]));
 			}
@@ -893,6 +926,8 @@ namespace Settings
 			currentGeneral.spacing, currentGeneral.closeGaps, std::filesystem::path(OrderText(currentGeneral.order)).string());
 		logs::info("per row or column {} (0 no limit), new ones before {}, gap {:.0f}%",
 			currentGeneral.perLine, currentGeneral.wrapBefore, currentGeneral.lineGap);
+		logs::info("second row or column: {}, at {:.1f}, {:.1f}, from {} (-1 automatic, 0 left or top, 1 right or bottom, 2 the middle)",
+			currentGeneral.line2WithFirst ? "with the first" : "a place of its own", currentGeneral.line2X, currentGeneral.line2Y, currentGeneral.line2FromFarEnd);
 	}
 
 	static bool SaveLocked()
@@ -1345,9 +1380,21 @@ namespace Settings
 		return StageColors(a_general.colors == ColorScheme::kStyle ? ColorScheme::kBoneToRed : a_general.colors);
 	}
 
+	std::pair<float, float> NextToFirst(const General& a_general)
+	{
+		// One step of usual icons (64 units at 75%) on a 1280 x 720 movie.
+		const float step = 48.0f * a_general.groupSize / 100.0f * (1.0f + a_general.lineGap / 100.0f);
+		if (a_general.arrangement == Arrangement::kColumn) {
+			const float x = step / 12.8f;
+			return { std::clamp(a_general.lineX + (a_general.lineX > 50.0f ? -x : x), 0.0f, 100.0f), a_general.lineY };
+		}
+		const float y = step / 7.2f;
+		return { a_general.lineX, std::clamp(a_general.lineY + (a_general.lineY > y ? -y : y), 0.0f, 100.0f) };
+	}
+
 	bool Line2FromFarEnd(const General& a_general)
 	{
-		if (a_general.line2FromFarEnd >= 0) {
+		if (a_general.line2WithFirst || a_general.line2FromFarEnd >= 0) {
 			return a_general.line2FromFarEnd == 1;
 		}
 		// Automatic: the first row's end, as up to 3.0 (a second row set up then doesn't move), unless
