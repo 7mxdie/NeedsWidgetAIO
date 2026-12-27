@@ -57,7 +57,7 @@ The General page's Look > Style picks how every icon looks: the classic Ring, Ba
 Icon only and Fill, or one of 49 styles, each with its own frame, meter and colours
 (Nordic shield, Dwemer, Parchment, Map marker, Alchemy flask, Dark Brotherhood...).
 Styles are files in SKSE/Plugins/NeedsWidget/Styles/, so other mods can add more.
-Every icon can also show any of 131 other pictures (Icons page, Picture: grouped
+Every icon can also show any of 137 other pictures (Icons page, Picture: grouped
 by icon, with a search box).
 
 Pinned items: a small row that counts what you carry. Lockpicks and health, magicka
